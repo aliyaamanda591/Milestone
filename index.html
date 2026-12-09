@@ -83,6 +83,21 @@ html[data-theme=terang] .sync-info{color:#235981}
 .month-summary div{min-width:0;padding:8px;border-radius:10px;background:var(--in);overflow-wrap:anywhere}
 .monthly-progress{width:100%;accent-color:var(--acc)}
 .monthly-target .btn:not(.ghost){background-image:none;background:var(--acc);animation:none}
+.planning-switch{margin:0 0 12px}
+.planning-switch button{min-height:40px}
+.planning-side{min-width:0}
+.planning-side h3{font-size:14px;margin:0 0 6px}
+.planning-side .btn{margin-top:8px}
+@media(max-width:759px){
+  .planning-grid[data-active=target] .planning-simulation,.planning-grid[data-active=simulation] .monthly-target{display:none}
+  .planning-side h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media(min-width:760px){
+  html[data-layout=goal] main{max-width:780px}
+  .planning-switch{display:none}
+  .planning-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+  .planning-simulation{border-left:1px solid var(--line);padding-left:20px}
+}
 .archive-entry{width:100%;margin-top:8px;padding:9px;text-align:left;overflow-wrap:anywhere}
 </style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="sync-comparison" class="c conflict-panel" aria-live="polite"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -722,11 +737,12 @@ function monthlyProjection(remaining,amount,start=today){
   date.setUTCDate(Math.min(startDate.getUTCDate(),endOfMonth.getUTCDate()));
   return {months,date};
 }
-function simulationCard(goal){
-  const title=h2('Simulasi setoran');
-  if(full(goal))return card(title,p('Target sudah tercapai.'));
-  if(!goal.target)return card(title,p('Isi nominal target di pengaturan goal untuk memakai simulasi.'));
-  if(S.hide)return card(title,p('Tampilkan saldo untuk melihat simulasi.'));
+function simulationSection(goal){
+  const title=el('h3',{textContent:'Simulasi setoran'});
+  const section=(...content)=>el('section',{id:'planning-simulation',className:'planning-side planning-simulation'},title,...content);
+  if(full(goal))return section(p('Target sudah tercapai.'));
+  if(!goal.target)return section(p('Isi nominal target di pengaturan goal untuk memakai simulasi.'));
+  if(S.hide)return section(p('Tampilkan saldo untuk melihat simulasi.'));
   const remaining=goal.target-total(goal);
   const input=el('input',{type:'text',inputMode:'numeric',autocomplete:'off',placeholder:'Contoh: 5.000.000'});
   const output=el('div',{className:'simulation-result'});
@@ -755,7 +771,7 @@ function simulationCard(goal){
   }
   input.oninput=update;
   update();
-  return card(title,...field('Setoran per bulan (Rp)',input,'simulation-amount'),
+  return section(...field('Setoran per bulan (Rp)',input,'simulation-amount'),
     el('div',{className:'simulation-presets'},...presets.map(([,button])=>button)),
     output,useAmount,p('Perkiraan dimulai bulan depan dengan setoran tetap, tanpa bunga atau penarikan.'));
 }
@@ -768,7 +784,7 @@ function setMonthlyTarget(goal,amount){
   save();
   $('monthly-target')?.focus();
 }
-function monthlyTargetCard(goal){
+function monthlyTargetSection(goal){
   const key=today.slice(0,7);
   const target=goal.monthlyTargets?.[key]||0;
   const deposits=goal.items.reduce((sum,item)=>item.d.startsWith(key)&&kind(item)==='dep'?sum+item.a:sum,0);
@@ -782,14 +798,32 @@ function monthlyTargetCard(goal){
   const progress=el('progress',{max:target||1,value:Math.min(target,Math.max(0,deposits)),className:'monthly-progress'});
   progress.setAttribute('aria-label','Progres target bulan ini');
   const status=target&&deposits>=target?p('Target bulan ini tercapai.','note'):null;
-  const panel=card(h2('Target bulan ini'),p(target?money(deposits)+' dari '+money(target):money(deposits)+' disetor bulan ini'),
+  return el('section',{id:'planning-target',className:'planning-side monthly-target'},
+    el('h3',{textContent:'Target bulan ini'}),p(target?money(deposits)+' dari '+money(target):money(deposits)+' disetor bulan ini'),
     target&&!S.hide?progress:null,status,
     target&&deposits<target?p('Sisa setoran '+money(target-deposits)):null,
     S.hide?null:el('div',{},...field('Target setoran bulan ini (Rp)',input,'monthly-target'),
       btn('Simpan target bulan ini',saveTarget,'btn ghost'),message),
     btn('Catat setoran',()=>startDeposit(goal)));
-  panel.className+=' monthly-target';
-  return panel;
+}
+function savingsPlanCard(goal){
+  const grid=el('div',{className:'planning-grid'},monthlyTargetSection(goal),simulationSection(goal));
+  const target=btn('Target bulan ini',()=>select('target'));
+  const simulation=btn('Simulasi setoran',()=>select('simulation'));
+  target.setAttribute('aria-controls','planning-target');
+  simulation.setAttribute('aria-controls','planning-simulation');
+  function select(side){
+    grid.setAttribute('data-active',side);
+    for(const [name,button] of [['target',target],['simulation',simulation]]){
+      button.className=name===side?'on':'';
+      button.setAttribute('aria-pressed',String(name===side));
+    }
+  }
+  select('target');
+  const tabs=el('div',{className:'seg planning-switch'},target,simulation);
+  tabs.setAttribute('role','group');
+  tabs.setAttribute('aria-label','Rencana setoran');
+  return card(h2('Rencana setoran'),tabs,grid);
 }
 const historyMonthFormat=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'});
 let historyMonth='';
@@ -861,7 +895,7 @@ if(g.archivedAt){
   details.push(menu);
 }
 const out=[card(...details)];
-if(!g.archivedAt)out.push(monthlyTargetCard(g),simulationCard(g));
+if(!g.archivedAt)out.push(savingsPlanCard(g));
 if(g.target)out.push(card(h2('Level'),el('div',{className:'lv'},...['🌱','🌿','🌳','🏆'].map((x,i)=>el('span',{className:pct(g)>=(i+1)*25?'on':''},x,el('small',{textContent:(i+1)*25+'%'}))))));
 if(g.stops&&g.stops.length)out.push(card(h2('Peta perjalanan'),p(g.stops.join(' → '),'')));
 const sum=bankSum(g.items);
@@ -938,7 +972,7 @@ t.oninput=()=>{t.value=num(t.value)?num(t.value).toLocaleString('id-ID'):''};
 return card(h2(isNew?'Goal baru':'Ubah goal'),...field('Nama goal',name,'fn'),...field('Target (Rp)',t,'ft'),...field('Tanggal target (boleh kosong)',d,'fd'),...(['🏡','🕋','✈️'].includes(g.icon)||(g.stops||[]).length?field('Tujuan perjalanan, pisahkan dengan koma (boleh kosong)',st,'fs'):[]),...field('Alasanku (boleh kosong)',n,'fa'),
 btn('Simpan goal',()=>{if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!name.value.trim()){msg.textContent='Isi nama goal dulu.';return}const v={icon:icon.value,name:name.value.trim(),target:num(t.value),date:d.value,note:n.value.trim(),stops:st.value.split(',').map(x=>x.trim()).filter(Boolean)};if(isNew){const id=uid();S.goals.push({id,items:[],...v});S.active=id}else Object.assign(g,v);view='detail';save();scrollTo(0,0)}),btn('Batal',()=>go(isNew?'home':'detail'),'btn ghost'),msg)}
 const NAV=[['home','🏠','Goals'],['add','➕','Catat'],['history','📜','Riwayat'],['new','🎯','Goal baru'],['account','👤','Akun']];
-function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
+function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;document.documentElement.dataset.layout=!gate&&view==='detail'?'goal':'';$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
 void initializeAuth();
 render();
 window.addEventListener('beforeunload',event=>{

@@ -403,6 +403,13 @@ test('simulasi setoran menghitung tanggal dan durasi tanpa menyimpan data',async
   backend.rows.set('a',{data:{goals:[savedGoal]},updated_at:null});
   const app=await setup(backend,{identity:user('a')});
   app.run("go('detail')");
+  const plan=find(app.nodes.view,node=>node.textContent==='Rencana setoran').parent;
+  const grid=find(plan,node=>node.className==='planning-grid');
+  assert.equal(grid.children.length,2);
+  assert.equal(grid.attributes['data-active'],'target');
+  app.button('Simulasi setoran').onclick();
+  assert.equal(grid.attributes['data-active'],'simulation');
+  assert.equal(app.button('Simulasi setoran').attributes['aria-pressed'],'true');
   const result=()=>find(app.nodes.view,node=>node.className==='simulation-result');
   app.button('Rp5.000.000').onclick();
   assert.equal(app.field('simulation-amount').value,'5.000.000');
@@ -441,6 +448,7 @@ test('target bulanan dapat diambil dari simulasi dan setoran langsung memilih go
   app.button('Rp3.000.000').onclick();
   app.button('Pakai sebagai target bulan ini').onclick();
   await app.run('writing');
+  assert.equal(app.button('Target bulan ini').attributes['aria-pressed'],'true');
   const month=app.run('today.slice(0,7)');
   assert.equal(backend.rows.get('a').data.goals[1].monthlyTargets[month],3000000);
   assert.equal(backend.rows.get('a').data.goals[1].items.length,0);
