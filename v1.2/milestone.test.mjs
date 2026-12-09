@@ -208,6 +208,7 @@ test('form autentikasi mengenali email terisi dan menjaganya saat pindah ke rese
 test('Google siap diarahkan tanpa email/password dan klik ganda memakai satu permintaan',async()=>{
   const app=await setup();
   const button=app.button('Masuk dengan Google');
+  assert.equal(button.parent.children[0],button);
   button.onclick();
   button.onclick();
   await delay();
@@ -448,7 +449,10 @@ test('target bulanan dapat diambil dari simulasi dan setoran langsung memilih go
   const backend=createBackend();
   backend.rows.set('a',{data:{goals:[goal('lain'),{...goal('utama'),target:10000000}],active:'utama'},updated_at:null});
   const app=await setup(backend,{identity:user('a')});
+  app.button('＋ Catat setoran').onclick();
+  assert.equal(app.field('gs').value,'utama');
   app.run("go('detail')");
+  assert.equal(app.button('＋ Catat setoran').parent.tagName,'div');
   app.button('Rp3.000.000').onclick();
   app.button('Pakai sebagai target bulan ini').onclick();
   await app.run('writing');
@@ -456,7 +460,7 @@ test('target bulanan dapat diambil dari simulasi dan setoran langsung memilih go
   const month=app.run('today.slice(0,7)');
   assert.equal(backend.rows.get('a').data.goals[1].monthlyTargets[month],3000000);
   assert.equal(backend.rows.get('a').data.goals[1].items.length,0);
-  app.button('Catat setoran').onclick();
+  app.button('＋ Catat setoran').onclick();
   assert.equal(app.field('gs').value,'utama');
   assert.equal(app.run('mode'),'dep');
 });
@@ -477,7 +481,7 @@ test('penarikan akhir mengarsipkan goal tanpa menghapus transaksi dan goal dapat
   assert.equal(app.run('activeGoals().length'),0);
   app.button('🎯 selesai · '+archived.archivedAt).onclick();
   assert.ok(find(app.nodes.view,node=>node.textContent==='Riwayat goal'));
-  assert.equal(app.button('Catat setoran'),undefined);
+  assert.equal(app.button('＋ Catat setoran'),undefined);
   app.button('Aktifkan kembali').onclick();
   await app.run('writing');
   assert.equal(backend.rows.get('a').data.goals[0].archivedAt,undefined);

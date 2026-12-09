@@ -97,7 +97,8 @@ html[data-theme=terang] .sync-info{color:#235981}
 .month-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
 .month-summary div{min-width:0;padding:8px;border-radius:10px;background:var(--in);overflow-wrap:anywhere}
 .monthly-progress{width:100%;accent-color:var(--acc)}
-.monthly-target .btn:not(.ghost){background-image:none;background:var(--acc);animation:none}
+.auth-google{margin:0 0 10px}
+.deposit-primary.btn:not(.ghost){background-image:none;background:var(--acc);animation:none}
 .planning-switch{margin:0 0 12px}
 .planning-switch button{min-height:40px}
 .planning-side{min-width:0}
@@ -222,7 +223,7 @@ function welcome(){
   const submit=btn(recovery?'Simpan password baru':authMode==='signup'?'Buat akun':authMode==='reset'?'Kirim email reset':'Masuk');
   submit.type='submit';
   const resend=needsEmail&&authMode==='login'?btn('Kirim ulang email verifikasi',()=>run('resend'),'btn ghost'):null;
-  const google=choosingAccount?btn('Masuk dengan Google',()=>run('google'),'btn ghost'):null;
+  const google=choosingAccount?btn('Masuk dengan Google',()=>run('google'),'btn ghost auth-google'):null;
   if(resend)resend.hidden=!(canResend&&authEmail.trim());
   const modeButtons=choosingAccount?[
     ['login','Masuk ke akun'],['signup','Daftar akun']
@@ -234,10 +235,10 @@ function welcome(){
   const secondary=needsEmail&&authMode!=='signup'?btn(authMode==='login'?'Lupa password':'Kembali ke login',
     ()=>changeAuthMode(authMode==='login'?'reset':'login'),'btn ghost'):null;
   const controls=[email,password,toggle,submit,...modeButtons,...[google,resend,secondary].filter(Boolean)];
-  const form=el('form',{},...(needsEmail?field('Email',email,'auth-email'):[]),
+  const form=el('form',{},google,message,...(needsEmail?field('Email',email,'auth-email'):[]),
     ...(needsPassword?[...field(newPassword?'Buat password':'Password',password,'auth-password'),
       el('div',{className:'auth-password-tools'},toggle,newPassword?passwordHint:null)]:[]),
-    message,submit,google,resend,secondary);
+    submit,resend,secondary);
   form.onsubmit=event=>{event.preventDefault();void run(recovery?'recovery':authMode);};
   async function run(action){
     if(busy)return;
@@ -818,8 +819,7 @@ function monthlyTargetSection(goal){
     target&&!S.hide?progress:null,status,
     target&&deposits<target?p('Sisa setoran '+money(target-deposits)):null,
     S.hide?null:el('div',{},...field('Target setoran bulan ini (Rp)',input,'monthly-target'),
-      btn('Simpan target bulan ini',saveTarget,'btn ghost'),message),
-    btn('Catat setoran',()=>startDeposit(goal)));
+      btn('Simpan target bulan ini',saveTarget,'btn ghost'),message));
 }
 function savingsPlanCard(goal){
   const grid=el('div',{className:'planning-grid'},monthlyTargetSection(goal),simulationSection(goal));
@@ -883,7 +883,9 @@ list.replaceChildren(...(found.length?found.map(([k,v])=>{const part=v/all*100,l
 find.oninput=draw;draw();return card(h2('🏦 Disimpan di'),p(`${rows.length} tempat · total ${rp(all)}`),find,list)}
 const views={
 home(){const goals=activeGoals(),all=S.goals.reduce((a,g)=>a+total(g),0);
-const out=[goalTabs(false),card(el('div',{className:'row'},p('Total semua tabungan'),balanceVisibilityButton()),p(money(all),'big'),p(goals.length+' goal aktif'))];
+const depositGoal=goals.find(goal=>goal.id===S.active)||goals[0];
+const out=[goalTabs(false),card(el('div',{className:'row'},p('Total semua tabungan'),balanceVisibilityButton()),p(money(all),'big'),
+  p(goals.length+' goal aktif'),depositGoal?btn('＋ Catat setoran',()=>startDeposit(depositGoal),'btn deposit-primary'):null)];
 if(notice)out.unshift(card(p(notice,'note')));
 const guide=card(h2('Cara membuat goal'),el('ol',{},...['Tekan “Buat goal”, lalu pilih jenisnya atau “Goal lain”.','Isi nama dan target. Target boleh dikosongkan.','Tambahkan tanggal target agar muncul saran setoran per bulan.','Tekan “Simpan goal”.','Setiap menabung, buka “Catat”, isi jumlah, lalu “Simpan”.'].map(t=>el('li',{textContent:t}))),p('Halaman ini hanya mencatat. Uangmu tetap di bank atau e-wallet.'));
 if(!ready)return[card(p('Memuat…'))];
@@ -912,7 +914,7 @@ if(g.archivedAt){
     btn('Ubah goal ini',()=>go('edit'),'btn ghost'),
     btn('Arsipkan goal',()=>archiveGoal(g),'btn ghost'));
   if(full(g)||g.closing)menu.append(btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')},'btn ghost'));
-  details.push(menu);
+  details.push(btn('＋ Catat setoran',()=>startDeposit(g),'btn deposit-primary'),menu);
 }
 const out=[card(...details)];
 if(!g.archivedAt)out.push(savingsPlanCard(g));
@@ -946,7 +948,7 @@ if(finishing)g.closing=true;
 if(g.closing&&total(g)===0&&debt(g.items)===0){archiveGoal(g);confetti();return}
 const hit=[100,75,50,25].find(m=>before<m&&pct(g)>=m);editing=null;mode='dep';notice=hit?`🎉 Hebat! Goal ini sudah mencapai ${hit}%.`:'';view='detail';save();scrollTo(0,0);if(hit)confetti()};
 a.onkeydown=e=>{if(e.key==='Enter')send()};
-return[card(h2(old?'Ubah catatan':'Catat transaksi'),old?p(TYPES[type],''):tabs,...field('Untuk goal',gs,'gs'),...field('Jumlah (Rp)',a,'amt'),...(type==='wd'&&ending(g)?[btn('Isi semua saldo dari tempat yang dipilih',()=>{const v=have[b.value]||0;a.value=v?v.toLocaleString('id-ID'):''},'ghost')]:[]),...field(out?'Alasan':'Sumber',s,'src'),...field(out?'Diambil dari':'Disimpan di',b,'bk'),...field('Tanggal',d,'dt'),...field('Catatan (boleh kosong)',note,'nt'),
+return[card(h2(old?'Ubah catatan':type==='dep'?'Catat setoran':'Catat transaksi'),old?p(TYPES[type],''):tabs,...field('Untuk goal',gs,'gs'),...field('Jumlah (Rp)',a,'amt'),...(type==='wd'&&ending(g)?[btn('Isi semua saldo dari tempat yang dipilih',()=>{const v=have[b.value]||0;a.value=v?v.toLocaleString('id-ID'):''},'ghost')]:[]),...field(out?'Alasan':'Sumber',s,'src'),...field(out?'Diambil dari':'Disimpan di',b,'bk'),...field('Tanggal',d,'dt'),...field('Catatan (boleh kosong)',note,'nt'),
 ...(type==='wd'&&ending(g)?[p('Jika alasan “Goal selesai” dipilih dan semua saldo ditarik, goal masuk arsip dan riwayatnya tetap tersedia.','note')]:[]),...(out?[p(type==='loan'?'Pinjam: nanti dikembalikan lewat “Bayar pinjaman”.':'Tarik: uang dipakai dan tidak perlu dikembalikan.'),p('Saldo goal ini: '+money(total(g)))]:type==='pay'?[p('Sisa pinjaman: '+money(debt(g.items)))]:[]),
 btn('Simpan',send),...(old?[btn('Batal',()=>{editing=null;go('history')},'btn ghost')]:[]),msg)]},
 account(){
