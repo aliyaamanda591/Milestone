@@ -50,7 +50,20 @@ b.max,div.max{display:inline-block;padding:3px 10px;border-radius:20px;backgroun
 .find{margin-bottom:6px}.opts small{padding:10px;color:var(--mute)}
 .bankrow{display:flex;gap:12px;align-items:center;margin-top:10px;padding:12px;border-radius:14px;background:var(--in)}.bankrow>div{flex:1;min-width:0}.bankrow b{font-size:16px}.bankrow .bar{margin:6px 0 0;height:6px}.badge{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:13px;background:linear-gradient(135deg,var(--acc),var(--gold));color:#062015;font-weight:800;font-size:11px}summary{cursor:pointer;font-weight:700}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status">Memuat catatan…</div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
+#sync-actions:not(:empty){display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}form .ghost:not(.btn){margin-top:8px}button:disabled{opacity:.55;cursor:wait}
+.balance-toggle{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;color:var(--ink)}
+.balance-toggle svg{width:20px;height:20px}
+.balance-toggle[aria-pressed=true]{background:var(--in);color:var(--acc)}
+.balance-toggle:focus-visible,.account-actions button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.account-email{margin:0 0 6px;font-size:clamp(17px,4vw,22px);font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.profile-name{overflow-wrap:anywhere}
+.account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.account-actions button{flex:1 1 132px;min-height:42px;padding:8px 12px;text-align:center}
+.auth-switch{margin:0 0 14px}
+.auth-switch button{min-height:44px}
+.auth-help{margin:6px 0}
+.auth-password-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+</style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const $=i=>document.getElementById(i),num=s=>Number(String(s).replace(/\D/g,'')),rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
@@ -61,27 +74,499 @@ const TPL=[['💰','100 juta pertama',1e8],['♾️','Sebanyak-banyaknya',0],['�
 const home=()=>({id:'pulang',icon:'🏡',name:'Pulang kampung',target:0,date:'',items:[],note:'',stops:[]});
 const URL_DB='https://jzvuqjulrsufhhziaysw.supabase.co';
 const PUBLIC_KEY='sb_publishable_UQxMzWG4ddE5dNU5JFGwcw_OsJruiMf';
-const client=window.supabase?.createClient(URL_DB,PUBLIC_KEY);
-let account={name:'',signed:false},session=null,authMode='login',authMessage='',busy=false,epoch=0,recovery=false;
-let S={goals:[],active:'',hide:false},view='home',draft=null,ref=null,ready=false,q=Promise.resolve();
+
+const webOrigin = ['http:', 'https:'].includes(location.protocol);
+const callback = new URL(location.href);
+const fragment = new URLSearchParams(callback.hash.slice(1));
+const recoveryLink = fragment.get('type') === 'recovery';
+const callbackError = fragment.get('error_code') || callback.searchParams.get('error_code') ||
+  fragment.get('error') || callback.searchParams.get('error');
+const client = webOrigin ? window.supabase?.createClient(URL_DB, PUBLIC_KEY, {
+  auth: {flowType:'implicit', detectSessionInUrl:true, persistSession:true, autoRefreshToken:true}
+}) : null;
+let session=null, authMode='login', authMessage='', busy=false;
+let epoch=0, recovery=false, recoverySession=null, authEvent=0, authStarting=true;
+let authEmail='', canResend=false, authError=false, resendAfter=0, readFailed=false;
+let S={goals:[],active:'',hide:false}, view='home', draft=null, ready=false;
+let row=null, pending=null, writing=null, syncState='';
+const suspendedDrafts=new Map();
 const fresh=()=>({goals:[],active:'',hide:false});
 const idField=()=>el('input',{value:S.userId||'',maxLength:30,placeholder:'Nama panggilan',autocomplete:'off'});
 const migrate=o=>({active:'pulang',hide:!!o.hide,goals:[{...home(),name:o.title||'Langkah Pulang',target:o.target||44e6,date:o.go||'2027-12-01',items:o.items||[],note:o.note||'',stops:o.stops||home().stops}]});
 const redirect=()=>location.origin+location.pathname;
-function welcome(){
- if(!ready)return[card(p('Memuat akun…'))];
- const email=el('input',{type:'email',autocomplete:'email',placeholder:'nama@email.com'}),pw=el('input',{type:'password',autocomplete:authMode==='signup'||recovery?'new-password':'current-password',placeholder:'Minimal 8 karakter'}),msg=p(authMessage,'note');
- const submit=async()=>{if(busy)return;if(!client){msg.textContent='Supabase tidak dapat dimuat. Periksa internet.';return}if(!recovery&&!email.value.trim()){msg.textContent='Isi email.';return}if(authMode!=='reset'&&pw.value.length<8){msg.textContent='Password minimal 8 karakter.';return}busy=true;action.disabled=true;msg.textContent='Memproses…';try{let r;if(recovery){r=await client.auth.updateUser({password:pw.value});if(r.error)throw r.error;recovery=false;authMode='login';authMessage='Password berhasil diubah.';await loadSession(r.data.user? (await client.auth.getSession()).data.session:null);return}else if(authMode==='signup'){r=await client.auth.signUp({email:email.value.trim(),password:pw.value,options:{emailRedirectTo:redirect()}})}else if(authMode==='reset'){r=await client.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:redirect()})}else{r=await client.auth.signInWithPassword({email:email.value.trim(),password:pw.value})}if(r.error)throw r.error;if(authMode==='signup'&&!r.data.session){authMessage='Periksa email untuk konfirmasi akun.';authMode='login';render()}else if(authMode==='reset'){authMessage='Jika akun tersedia, instruksi reset akan dikirim ke email.';authMode='login';render()}else if(r.data.session){await loadSession(r.data.session)}}catch(e){msg.textContent=e.message||'Gagal. Coba lagi.'}finally{busy=false;action.disabled=false}};
- const action=btn(recovery?'Simpan password baru':authMode==='signup'?'Daftar':authMode==='reset'?'Kirim email reset':'Masuk',submit);const switchTo=m=>{authMode=m;authMessage='';render()};
- return[card(h2(recovery?'Buat password baru':authMode==='signup'?'Buat akun Milestone':authMode==='reset'?'Lupa password':'Selamat datang kembali'),p('Akun pribadi Milestone'),...(!recovery?field('Email',email,'auth-email'):[]),...(authMode!=='reset'||recovery?field('Password',pw,'auth-password'):[]),msg,action,...(!recovery?[btn(authMode==='login'?'Belum punya akun? Daftar':'Kembali ke login',()=>switchTo(authMode==='login'?'signup':'login'),'btn ghost'),...(authMode==='login'?[btn('Lupa password?',()=>switchTo('reset'),'btn ghost')]:[])]:[]))];
+const unconfirmed='Email kamu belum diverifikasi. Silakan periksa kotak masuk email atau kirim ulang email verifikasi.';
+const resetSent='Jika email dapat digunakan untuk pemulihan, instruksi reset akan dikirim.';
+const resendSent='Jika akun masih menunggu verifikasi, tautan baru akan dikirim. Periksa juga folder spam.';
+const deadlineMessage='Terlalu banyak percobaan. Silakan coba kembali setelah beberapa saat.';
+function explainAuth(error, fallback='Permintaan belum berhasil. Silakan coba lagi.') {
+  switch(error?.code){
+    case 'email_not_confirmed': return unconfirmed;
+    case 'invalid_credentials': return 'Email atau password tidak sesuai.';
+    case 'user_already_exists': case 'email_exists': case 'user_already_registered':
+      return 'Email ini mungkin sudah terdaftar. Silakan masuk atau gunakan fitur lupa password.';
+    case 'weak_password': return 'Password belum memenuhi syarat keamanan. Gunakan password yang lebih kuat.';
+    case 'same_password': return 'Gunakan password baru yang berbeda.';
+    case 'over_email_send_rate_limit': case 'over_request_rate_limit': case 'over_sms_send_rate_limit': return deadlineMessage;
+    case 'session_not_found': case 'session_expired': case 'refresh_token_not_found':
+      return 'Sesi berakhir. Silakan masuk lagi.';
+    case 'otp_expired': case 'bad_jwt':
+      return 'Tautan sudah kedaluwarsa atau tidak valid. Minta tautan baru.';
+    case 'access_denied': return 'Proses masuk dibatalkan atau ditolak. Silakan coba lagi.';
+    case 'provider_disabled': return 'Masuk dengan Google belum tersedia. Silakan masuk dengan email.';
+    default:
+      if(error?.status===429)return deadlineMessage;
+      if(error?.name==='AuthRetryableFetchError'||error instanceof TypeError)
+        return 'Koneksi internet bermasalah. Silakan coba kembali.';
+      return fallback;
+  }
 }
-function save(){render();if(!session||!ready)return;const snapshot=JSON.parse(JSON.stringify(S)),id=session.user.id,e=epoch; $('status').textContent='Menyimpan…';q=q.catch(()=>{}).then(async()=>{if(e!==epoch||session?.user.id!==id)return;try{const {error}=await client.from('milestone_data').upsert({user_id:id,data:snapshot,updated_at:new Date().toISOString()});if(error)throw error;if(e===epoch)$('status').textContent='Tersimpan di akunmu'}catch(err){if(e===epoch)$('status').textContent='Gagal menyimpan: '+err.message}})}
-async function loadSession(next){const e=++epoch;session=next;ready=false;S=fresh();account={signed:false,name:''};view='home';editing=null;draft=null;notice='';render();if(!next){ready=true;$('status').textContent='Masuk untuk mengakses tabungan';render();return}try{const {data,error}=await client.from('milestone_data').select('data').eq('user_id',next.user.id).maybeSingle();if(error)throw error;if(e!==epoch)return;S={...fresh(),...(data?.data||{})};S.goals=Array.isArray(S.goals)?S.goals:[];S.userId=S.userId||next.user.email?.split('@')[0]||'Milestone';S.loggedOut=false;account={signed:true,name:next.user.email};ready=true;$('status').textContent='Terhubung ke akun Milestone';render();if(!data){let old=null;try{const a=localStorage.getItem('celengan'),b=localStorage.getItem('pulang');old=a?JSON.parse(a):b?migrate(JSON.parse(b)):null}catch{}if(old?.goals?.length&&confirm('Impor catatan lama dari browser ini ke akun '+next.user.email+'? Pastikan catatan ini milikmu.')){if(e!==epoch)return;S={...fresh(),...old,userId:S.userId,loggedOut:false};save()}}}catch(err){if(e!==epoch)return;ready=true;session=null;authMessage='Gagal memuat data akun: '+err.message;$('status').textContent='Data belum dimuat';render()}}
-async function logout(){await q;const {error}=await client.auth.signOut();if(error){alert(error.message);return}await loadSession(null)}
+async function signInWithGoogle(){
+  const settings=await fetch(URL_DB+'/auth/v1/settings',{
+    headers:{apikey:PUBLIC_KEY},cache:'no-store',signal:AbortSignal.timeout(8000)
+  });
+  if(!settings.ok)throw new Error('Google provider settings could not be loaded');
+  const {external}=await settings.json();
+  if(external?.google!==true)throw {code:'provider_disabled'};
+  const {data,error}=await client.auth.signInWithOAuth({
+    provider:'google',
+    options:{redirectTo:redirect(),queryParams:{prompt:'select_account'},skipBrowserRedirect:true}
+  });
+  if(error)throw error;
+  const authorize=new URL(data?.url);
+  if(authorize.origin!==URL_DB||authorize.pathname!=='/auth/v1/authorize')
+    throw new Error('Unexpected Google authorization URL');
+  location.assign(authorize.href);
+}
+function changeAuthMode(mode){
+  authEmail=$('auth-email')?.value.trim()??authEmail;
+  authMode=mode;authMessage='';authError=false;render();
+  $('auth-email')?.focus();
+}
+function welcome(){
+  if(!ready)return[card(p('Memuat akun…'))];
+  if(!client)return[card(h2('Milestone'),p(authMessage,'note'))];
+  if(readFailed)return[card(h2('Data akun belum dimuat'),p(authMessage,'note'),
+    btn('Coba muat lagi',()=>session&&loadSession(session)),btn('Keluar',logout,'btn ghost'))];
+  const needsEmail=!recovery, needsPassword=recovery||authMode!=='reset';
+  const choosingAccount=needsEmail&&['login','signup'].includes(authMode);
+  const newPassword=recovery||authMode==='signup';
+  const email=el('input',{type:'email',name:'email',autocomplete:authMode==='reset'?'email':'username',
+    autocapitalize:'none',spellcheck:false,placeholder:'nama@email.com',value:authEmail,required:true});
+  const password=el('input',{type:'password',name:'password',autocomplete:newPassword?'new-password':'current-password',
+    required:true,minLength:newPassword?8:0});
+  const passwordHint=el('div',{id:'password-hint',className:'m',textContent:'Minimal 8 karakter.'});
+  if(newPassword)password.setAttribute('aria-describedby',passwordHint.id);
+  const message=el('div',{className:'note',textContent:authMessage});
+  message.setAttribute('role',authError?'alert':'status');
+  const syncEmail=()=>{authEmail=email.value;if(resend)resend.hidden=!(canResend&&email.value.trim());};
+  email.oninput=syncEmail;
+  email.onchange=syncEmail;
+  const toggle=btn('Tampilkan password',()=>{
+    const show=password.type==='password';password.type=show?'text':'password';
+    toggle.textContent=show?'Sembunyikan password':'Tampilkan password';
+    toggle.setAttribute('aria-pressed',String(show));
+  },'ghost');
+  toggle.setAttribute('aria-controls','auth-password');
+  toggle.setAttribute('aria-pressed','false');
+  const submit=btn(recovery?'Simpan password baru':authMode==='signup'?'Buat akun':authMode==='reset'?'Kirim email reset':'Masuk');
+  submit.type='submit';
+  const resend=needsEmail&&authMode==='login'?btn('Kirim ulang email verifikasi',()=>run('resend'),'btn ghost'):null;
+  const google=choosingAccount?btn('Masuk dengan Google',()=>run('google'),'btn ghost'):null;
+  if(resend)resend.hidden=!(canResend&&authEmail.trim());
+  const modeButtons=choosingAccount?[
+    ['login','Masuk ke akun'],['signup','Daftar akun']
+  ].map(([mode,label])=>{
+    const button=btn(label,()=>{if(authMode!==mode)changeAuthMode(mode);},authMode===mode?'on':'');
+    button.setAttribute('aria-pressed',String(authMode===mode));
+    return button;
+  }):[];
+  const secondary=needsEmail&&authMode!=='signup'?btn(authMode==='login'?'Lupa password':'Kembali ke login',
+    ()=>changeAuthMode(authMode==='login'?'reset':'login'),'btn ghost'):null;
+  const controls=[email,password,toggle,submit,...modeButtons,...[google,resend,secondary].filter(Boolean)];
+  const form=el('form',{},...(needsEmail?field('Email',email,'auth-email'):[]),
+    ...(needsPassword?[...field(newPassword?'Buat password':'Password',password,'auth-password'),
+      el('div',{className:'auth-password-tools'},toggle,newPassword?passwordHint:null)]:[]),
+    message,submit,google,resend,secondary);
+  form.onsubmit=event=>{event.preventDefault();void run(recovery?'recovery':authMode);};
+  async function run(action){
+    if(busy)return;
+    if(action==='resend'&&Date.now()<resendAfter){message.textContent='Tunggu satu menit sebelum meminta tautan baru.';return;}
+    if(action!=='google'&&needsEmail&&!email.reportValidity())return;
+    if(needsPassword&&!['resend','google'].includes(action)&&!password.reportValidity())return;
+    const address=email.value.trim();
+    authEmail=needsEmail?address:'';
+    busy=true;controls.forEach(control=>control.disabled=true);form.setAttribute('aria-busy','true');
+    message.textContent='Memproses…';
+    let redraw=false;
+    try{
+      if(action==='google'){
+        message.textContent='Membuka Google…';
+        await signInWithGoogle();
+        return;
+      }
+      if(action==='recovery'){
+        const {error}=await client.auth.updateUser({password:password.value});
+        if(error)throw error;
+        const signedOut=await client.auth.signOut({scope:'local'});
+        recovery=false;recoverySession=null;authMode='login';authError=false;
+        authMessage='Password berhasil diubah. Silakan masuk dengan password baru.';
+        if(signedOut.error){
+          const {data,error:sessionError}=await client.auth.getSession();
+          authMessage='Password berhasil diubah.';
+          await loadSession(sessionError?null:data?.session||null);
+          return;
+        }
+        await loadSession(null);
+        return;
+      }
+      if(action==='reset'||action==='resend'){
+        const {error}=action==='reset'
+          ?await client.auth.resetPasswordForEmail(address,{redirectTo:redirect()})
+          :await client.auth.resend({type:'signup',email:address,options:{emailRedirectTo:redirect()}});
+        if(error&&!['user_not_found','email_not_confirmed'].includes(error.code))throw error;
+        if(action==='resend')resendAfter=Date.now()+60000;
+        authMessage=action==='reset'?resetSent:resendSent;authError=false;authMode='login';redraw=true;
+      }else{
+        const result=action==='signup'
+          ?await client.auth.signUp({email:address,password:password.value,options:{emailRedirectTo:redirect()}})
+          :await client.auth.signInWithPassword({email:address,password:password.value});
+        if(result.error)throw result.error;
+        if(result.data.session){
+          authEmail='';canResend=false;authMessage='';authError=false;
+          await loadSession(result.data.session);
+          return;
+        }
+        authMode='login';canResend=true;authError=false;
+        authMessage='Periksa kotak masuk atau folder spam. Jika email konfirmasi tersedia, buka tautannya, lalu kembali dan masuk. Kamu juga bisa meminta tautan baru.';
+        redraw=true;
+      }
+    }catch(error){
+      authError=true;authMessage=explainAuth(error,action==='google'
+        ?'Masuk dengan Google belum berhasil dibuka. Silakan coba lagi.':undefined);
+      if(error?.code==='email_not_confirmed'){canResend=true;if(resend)resend.hidden=false;}
+      if(action==='resend'&&error?.status===429)resendAfter=Date.now()+60000;
+      message.setAttribute('role','alert');message.textContent=authMessage;
+    }finally{
+      busy=false;controls.forEach(control=>control.disabled=false);form.removeAttribute('aria-busy');
+      if(redraw)render();
+    }
+  }
+  const hint=authMode==='signup'?'Gunakan email yang bisa kamu buka. Setelah membuat akun, buka tautan konfirmasi dari kotak masuk.':
+    authMode==='reset'?'Gunakan email akun Milestone untuk menerima tautan reset.':'';
+  return[card(h2(recovery?'Buat password baru':authMode==='signup'?'Buat akun Milestone':authMode==='reset'?'Lupa password':'Selamat datang kembali'),
+    choosingAccount?el('div',{className:'seg auth-switch'},...modeButtons):null,!recovery&&hint?p(hint,'m auth-help'):null,form)];
+}
+
+const clone=value=>JSON.parse(JSON.stringify(value));
+const readRow=id=>client.from('milestone_data').select('data,updated_at').eq('user_id',id).maybeSingle();
+const versionOf=value=>value?.updated_at??null;
+const sameTimestamp=(a,b)=>a===b || (a!=null&&b!=null&&Date.parse(a)===Date.parse(b));
+const attemptId=()=>crypto.randomUUID?.()||uid()+uid();
+function syncStatus(state,message){
+  syncState=state;
+  $('status').textContent=message;
+  const actions=$('sync-actions');
+  actions.replaceChildren();
+  if(state==='error')actions.append(btn('Coba simpan lagi',()=>void flushSave(),'ghost'));
+  if(['error','conflict'].includes(state)){
+    actions.append(btn('Unduh perubahan lokal',()=>downloadBackup(S),'ghost'),
+      btn('Muat versi cloud',reloadCloud,'ghost'));
+  }
+}
+function downloadBackup(value){
+  const file=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(file);
+  const link=el('a',{href:url,download:'milestone-cadangan-'+today+'.json'});
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function save(){
+  if(!session||!ready||readFailed||recovery)return;
+  pending=clone(S);
+  render();
+  if(syncState!=='conflict'&&syncState!=='error')void flushSave();
+}
+let inFlight=null;
+function flushSave(){
+  if(writing)return writing;
+  if(!pending||!session||syncState==='conflict')return;
+  const id=session.user.id, generation=epoch;
+  const current=()=>generation===epoch&&session?.user.id===id;
+  const task=(async()=>{
+    syncStatus('saving','Menyimpan…');
+    while(pending&&current()){
+      if(!inFlight){
+        const before=versionOf(row);
+        const beforeMs=before===null?0:Date.parse(before);
+        const updatedAt=new Date(Math.max(Date.now(),beforeMs+1)).toISOString();
+        inFlight={hadRow:!!row,before,updatedAt,snapshot:pending,token:attemptId()};
+      }
+      const attempt=inFlight;
+      const payload={data:{...attempt.snapshot,_milestoneWrite:attempt.token},updated_at:attempt.updatedAt};
+      try{
+        let query;
+        if(attempt.hadRow){
+          query=client.from('milestone_data').update(payload).eq('user_id',id);
+          query=attempt.before===null?query.is('updated_at',null):query.eq('updated_at',attempt.before);
+        }else{
+          query=client.from('milestone_data').insert({user_id:id,...payload});
+        }
+        let {data,error}=await query.select('data,updated_at').maybeSingle();
+        if(!current())return;
+        if(error&&error.code!=='23505')throw error;
+        if(!data){
+          const latest=await readRow(id);
+          if(!current())return;
+          if(latest.error)throw latest.error;
+          if(latest.data?.data?._milestoneWrite===attempt.token&&sameTimestamp(latest.data.updated_at,attempt.updatedAt)){
+            data=latest.data;
+          }else{
+            syncStatus('conflict','Data berubah di perangkat lain. Perubahan di halaman ini belum disimpan.');
+            return;
+          }
+        }
+        row=data;inFlight=null;
+        if(pending===attempt.snapshot)pending=null;
+      }catch(error){
+        if(!current())return;
+        if(error?.status===401||error?.code==='PGRST301'){
+          authMessage='Sesi berakhir. Salin perubahan lokal sebelum masuk kembali.';
+        }
+        syncStatus('error','Perubahan belum terkonfirmasi di cloud. Coba simpan lagi atau unduh salinan lokal.');
+        return;
+      }
+    }
+    if(current()){
+      syncStatus('saved','Tersimpan di akunmu');
+      if(view==='account')render();
+    }
+  })();
+  const finished=task.finally(()=>{if(writing===finished)writing=null;});
+  writing=finished;
+  return finished;
+}
+async function reloadCloud(){
+  if(!session||writing)return;
+  if(pending&&!confirm('Ganti perubahan yang belum tersimpan dengan versi cloud? Unduh salinan lokal dulu jika masih diperlukan.'))return;
+  const currentSession=session;
+  const generation=epoch;
+  const previousRow=row;
+  const previousPending=pending;
+  try{
+    const result=await readRow(currentSession.user.id);
+    if(generation!==epoch||writing||previousRow!==row||previousPending!==pending)return;
+    if(result.error)throw result.error;
+    suspendedDrafts.delete(currentSession.user.id);
+    await loadSession(currentSession,result.data);
+  }catch{
+    if(generation===epoch)alert('Versi cloud belum bisa dimuat. Perubahan lokal masih tersedia.');
+  }
+}
+function validLegacy(input){
+  if(!input||typeof input!=='object'||!Array.isArray(input.goals)||!input.goals.length)return false;
+  const ids=new Set();
+  return input.goals.every(goal=>{
+    if(!goal||typeof goal.id!=='string'||!goal.id||ids.has(goal.id)||typeof goal.name!=='string'||
+      typeof goal.icon!=='string'||(goal.stops!=null&&(!Array.isArray(goal.stops)||!goal.stops.every(stop=>typeof stop==='string')))||
+      !Number.isFinite(goal.target)||goal.target<0||!Array.isArray(goal.items)||
+      !goal.items.every(item=>item&&Number.isSafeInteger(item.a)&&typeof item.d==='string'&&
+        typeof item.s==='string'&&(item.b==null||typeof item.b==='string')&&
+        (item.n==null||typeof item.n==='string')&&(item.t==null||Object.hasOwn(TYPES,item.t))))return false;
+    ids.add(goal.id);
+    return true;
+  });
+}
+function parseLegacy(raw){
+  const input=JSON.parse(raw);
+  const value=input?.goals?input:input&&Array.isArray(input.items)?migrate(input):null;
+  if(!validLegacy(value))throw new Error('invalid_backup');
+  return value;
+}
+function readLegacy(){
+  for(const key of ['celengan','pulang']){
+    try{const raw=localStorage.getItem(key);if(raw)return parseLegacy(raw);}catch{}
+  }
+  return null;
+}
+function migrationCard(){
+  const existing=readLegacy();
+  const file=el('input',{type:'file',accept:'.json,application/json'});
+  const detail=p('');
+  let candidate=existing;
+  const importButton=btn('Impor ke akun ini',()=>{
+    if(!candidate||!session||row||pending||S.goals.length)return;
+    const count=candidate.goals.reduce((sum,goal)=>sum+goal.items.length,0);
+    if(!confirm('Impor '+candidate.goals.length+' goal dan '+count+' transaksi ke akun yang sedang digunakan?'))return;
+    const imported=clone(candidate);
+    delete imported._milestoneWrite;
+    S={...fresh(),...imported,userId:imported.userId||S.userId};
+    save();
+  });
+  const backup=btn('Unduh cadangan sumber',()=>candidate&&downloadBackup(candidate),'btn ghost');
+  const preview=()=>{
+    importButton.disabled=backup.disabled=!candidate;
+    detail.textContent=candidate?candidate.goals.length+' goal dan '+candidate.goals.reduce((sum,goal)=>sum+goal.items.length,0)+' transaksi siap diimpor.':
+      'Pilih cadangan JSON dari perangkat ini.';
+  };
+  file.onchange=async()=>{
+    candidate=null;preview();
+    const selected=file.files[0];
+    if(!selected)return;
+    try{candidate=parseLegacy(await selected.text());preview();}
+    catch{detail.textContent='Cadangan tidak bisa dibaca atau formatnya tidak cocok.';}
+  };
+  preview();
+  return card(h2('Impor catatan lama'),p('Impor tersedia untuk akun yang belum memiliki data cloud. Sumber catatan tetap tersedia.'),
+    ...field('Cadangan JSON',file,'legacy-file'),detail,backup,importButton);
+}
+async function loadSession(next,knownRow){
+  const generation=++epoch;
+  if(session&&pending&&knownRow===undefined)
+    suspendedDrafts.set(session.user.id,{row,pending,inFlight});
+  session=next;ready=false;readFailed=false;row=null;pending=null;inFlight=null;writing=null;
+  S=fresh();view='home';editing=null;draft=null;notice='';mode='dep';
+  syncStatus('',next?'Memuat data akun…':'Masuk untuk mengakses tabungan');
+  if(!next){ready=true;render();return;}
+  render();
+  try{
+    const result=knownRow!==undefined?{data:knownRow}:await readRow(next.user.id);
+    if(generation!==epoch)return;
+    if(result.error)throw result.error;
+    row=result.data;
+    S={...fresh(),...(row?.data||{})};
+    delete S._milestoneWrite;
+    S.goals=Array.isArray(S.goals)?S.goals:[];
+    S.userId=S.userId||next.user.email?.split('@')[0]||'Milestone';
+    S.loggedOut=false;ready=true;
+    const suspended=suspendedDrafts.get(next.user.id);
+    if(suspended){
+      suspendedDrafts.delete(next.user.id);
+      S=suspended.pending;pending=suspended.pending;inFlight=suspended.inFlight;
+      row=suspended.row;
+      syncStatus('error','Perubahan lokal dari sesi sebelumnya belum terkonfirmasi. Coba simpan lagi atau unduh salinan.');
+    }else syncStatus('','Terhubung ke akun Milestone');
+    render();
+  }catch(error){
+    if(generation!==epoch)return;
+    ready=true;readFailed=true;authError=true;
+    authMessage=explainAuth(error,'Data akun belum bisa dimuat. Coba lagi setelah koneksi pulih.');
+    syncStatus('','Data belum dimuat');render();
+  }
+}
+let signingOut=false;
+async function logout(){
+  if(signingOut)return;
+  signingOut=true;
+  try{
+    if(writing)await writing;
+    if(pending&&!confirm('Masih ada perubahan yang belum tersimpan. Tetap keluar? Unduh salinan lokal terlebih dahulu jika diperlukan.'))return;
+    const id=session?.user.id;
+    const {error}=await client.auth.signOut({scope:'local'});
+    if(error)throw error;
+    if(id)suspendedDrafts.delete(id);
+    pending=null;
+    authMode='login';authEmail='';canResend=false;authMessage='';authError=false;
+    recovery=false;recoverySession=null;
+    await loadSession(null);
+  }catch(error){alert(explainAuth(error,'Belum bisa keluar. Silakan coba lagi.'));}
+  finally{signingOut=false;}
+}
+async function initializeAuth(){
+  if(!client){
+    ready=true;authError=true;
+    authMessage=webOrigin?'Layanan akun gagal dimuat. Periksa koneksi dan muat ulang.':'Buka Milestone melalui server HTTP lokal seperti localhost.';
+    syncStatus('','');render();return;
+  }
+  if(callbackError){
+    authError=true;authMessage=explainAuth({code:callbackError},'Tautan tidak berlaku. Minta tautan baru.');
+    history.replaceState(null,'',redirect());
+  }
+  client.auth.onAuthStateChange((event,next)=>{
+    const revision=++authEvent;
+    if(event==='PASSWORD_RECOVERY'&&next){
+      recoverySession=next;
+      setTimeout(()=>{if(recoverySession===next)showRecovery(next);},0);
+      return;
+    }
+    if(authStarting)return;
+    setTimeout(()=>{
+      if(revision!==authEvent)return;
+      if(event==='SIGNED_OUT'){
+        if(session||recovery){
+          if(!signingOut&&!busy){authMessage='Sesi berakhir. Silakan masuk lagi.';authError=false;}
+          recovery=false;recoverySession=null;void loadSession(null);
+        }
+      }else if(next&&event==='SIGNED_IN'&&!busy&&!recovery&&!recoverySession&&next.user.id!==session?.user.id){
+        void loadSession(next);
+      }else if(next&&event==='TOKEN_REFRESHED'&&next.user.id===session?.user.id){
+        session=next;
+      }
+    },0);
+  });
+  try{
+    const {data,error}=await client.auth.getSession();
+    authStarting=false;
+    if(error){
+      authError=true;authMessage=explainAuth(error,'Sesi gagal dimuat. Silakan masuk lagi.');
+      recoverySession=null;await loadSession(null);return;
+    }
+    if(recoverySession){showRecovery(recoverySession);return;}
+    if(recoveryLink){authError=true;authMessage='Tautan pemulihan tidak berlaku. Minta tautan baru.';}
+    if(callbackError||recoveryLink){await loadSession(null);return;}
+    await loadSession(data?.session||null);
+  }catch(error){
+    authStarting=false;recoverySession=null;authError=true;
+    authMessage=explainAuth(error,'Sesi gagal dimuat. Silakan masuk lagi.');
+    await loadSession(null);
+  }
+}
+function showRecovery(next){
+  if(recovery&&session?.user.id===next.user.id)return;
+  if(session&&pending)suspendedDrafts.set(session.user.id,{row,pending,inFlight});
+  recovery=true;authMessage='';authError=false;ready=true;session=next;
+  ++epoch;S=fresh();row=null;pending=null;writing=null;inFlight=null;
+  syncStatus('','Pemulihan akun');render();
+}
+
 const total=g=>g.items.reduce((a,x)=>a+x.a,0),pct=g=>g.target?Math.min(100,total(g)/g.target*100):0,cur=()=>S.goals.find(g=>g.id===S.active)||S.goals[0];
+const progressNumber=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
+function progressLabel(g){
+  if(!g.target)return '∞';
+  const progress=pct(g);
+  if(progress>0&&progress<0.01)return '<0,01%';
+  const shown=progress<100?Math.min(progress,99.99):100;
+  return progressNumber.format(shown)+'%';
+}
 const money=n=>S.hide?'Rp••••••':rp(n);
 const card=(...k)=>el('div',{className:'c'},...k),h2=t=>el('h2',{textContent:t}),p=(t,c='m')=>el('div',{className:c,textContent:t});
 const btn=(t,fn,c='btn')=>el('button',{type:'button',className:c,textContent:t,onclick:fn});
+function balanceVisibilityButton(){
+  const button=btn('',()=>{
+    S.hide=!S.hide;
+    save();
+    $('balance-visibility')?.focus();
+  },'ghost balance-toggle');
+  button.id='balance-visibility';
+  button.title=S.hide?'Tampilkan saldo':'Sembunyikan saldo';
+  button.setAttribute('aria-label','Sembunyikan saldo');
+  button.setAttribute('aria-pressed',String(Boolean(S.hide)));
+  const ns='http://www.w3.org/2000/svg';
+  const icon=document.createElementNS(ns,'svg');
+  icon.setAttribute('viewBox','0 0 24 24');
+  icon.setAttribute('fill','none');
+  icon.setAttribute('stroke','currentColor');
+  icon.setAttribute('stroke-width','1.7');
+  icon.setAttribute('stroke-linecap','round');
+  icon.setAttribute('stroke-linejoin','round');
+  icon.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(ns,'path');
+  path.setAttribute('d',S.hide
+    ?'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.7 5.4A10.9 10.9 0 0 1 12 5c6 0 9 7 9 7a16 16 0 0 1-2.1 2.8M6.1 6.1C4 8 3 12 3 12s3 7 9 7a9 9 0 0 0 4-1'
+    :'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z');
+  icon.append(path);
+  button.append(icon);
+  return button;
+}
 const bar=g=>{const i=el('i');i.style.width=pct(g)+'%';return el('div',{className:'bar'},i)};
 const field=(l,input,id)=>{input.id=id;return[el('label',{htmlFor:id,textContent:l}),input]};
 const sure=(t,fn,c='ghost')=>{const b=btn(t,()=>{if(b.textContent===t){b.textContent='Yakin hapus?';return}fn()},c);return b};
@@ -138,16 +623,16 @@ const draw=()=>{const words=find.value.toLowerCase().split(/\s+/).filter(Boolean
 list.replaceChildren(...(found.length?found.map(([k,v])=>{const part=v/all*100,line=el('i');line.style.width=part+'%';return el('div',{className:'bankrow'},el('span',{className:'badge',textContent:k.replace(/^Bank /,'').slice(0,3).toUpperCase()}),el('div',{},el('div',{className:'row'},el('span',{textContent:k}),el('small',{textContent:Math.round(part)+'%'})),el('b',{textContent:rp(v)}),el('div',{className:'bar'},line)))}):[p('Tidak ditemukan.')]))};
 find.oninput=draw;draw();return card(h2('🏦 Disimpan di'),p(`${rows.length} tempat · total ${rp(all)}`),find,list)}
 const views={
-home(){const all=S.goals.reduce((a,g)=>a+total(g),0),eye=btn(S.hide?'Tampilkan':'Sembunyikan',()=>{S.hide=!S.hide;save()},'ghost');
-const out=[card(el('div',{className:'row'},p('Total semua tabungan'),eye),p(money(all),'big'),p(S.goals.length+' goal'))];
+home(){const all=S.goals.reduce((a,g)=>a+total(g),0);
+const out=[card(el('div',{className:'row'},p('Total semua tabungan'),balanceVisibilityButton()),p(money(all),'big'),p(S.goals.length+' goal'))];
 if(notice)out.unshift(card(p(notice,'note')));
 const guide=card(h2('Cara membuat goal'),el('ol',{},...['Tekan “Buat goal”, lalu pilih jenisnya atau “Goal lain”.','Isi nama dan target. Target boleh dikosongkan.','Tambahkan tanggal target agar muncul saran setoran per bulan.','Tekan “Simpan goal”.','Setiap menabung, buka “Catat”, isi jumlah, lalu “Simpan”.'].map(t=>el('li',{textContent:t}))),p('Halaman ini hanya mencatat. Uangmu tetap di bank atau e-wallet.'));
 if(!ready)return[card(p('Memuat…'))];
 if(!S.goals.length)return[...(notice?[card(p(notice,'note'))]:[]),card(h2('Belum ada goal'),p('Mulai dari satu tujuan yang paling penting buatmu.'),btn('Buat goal',()=>{draft=null;go('new')})),guide];
-[...S.goals].sort((a,b)=>(b.id===S.pin)-(a.id===S.pin)).forEach(g=>out.push(el('button',{type:'button',className:'c',onclick:()=>{S.active=g.id;go('detail')}},el('div',{className:'row'},el('div',{className:'row'},el('div',{className:'ic',textContent:g.icon}),el('div',{},el('b',{textContent:(g.id===S.pin?'📌 ':'')+g.name}),p(g.target?'Target '+money(g.target):'Tanpa batas'))),el('b',{className:full(g)?'max':'',textContent:full(g)?'MAX':g.target?Math.floor(pct(g))+'%':'∞'})),g.target?bar(g):null,stats(g),full(g)?p('Target penuh, sudah bisa ditarik.'):g.target&&!g.date?p('Isi tanggal target agar muncul hitungan per bulan.'):null)));
+[...S.goals].sort((a,b)=>(b.id===S.pin)-(a.id===S.pin)).forEach(g=>out.push(el('button',{type:'button',className:'c',onclick:()=>{S.active=g.id;go('detail')}},el('div',{className:'row'},el('div',{className:'row'},el('div',{className:'ic',textContent:g.icon}),el('div',{},el('b',{textContent:(g.id===S.pin?'📌 ':'')+g.name}),p(g.target?'Target '+money(g.target):'Tanpa batas'))),el('b',{className:full(g)?'max':'',textContent:full(g)?'MAX':progressLabel(g)})),g.target?bar(g):null,stats(g),full(g)?p('Target penuh, sudah bisa ditarik.'):g.target&&!g.date?p('Isi tanggal target agar muncul hitungan per bulan.'):null)));
 out.push(btn('Buat goal',()=>{draft=null;go('new')}),el('details',{className:'c'},el('summary',{textContent:'Panduan'}),...[...guide.children].slice(1)));return out},
 new(){if(!draft)return[card(h2('Mau nabung untuk apa?'),el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{type:'button',onclick:()=>{draft={icon,name,target};render()}},el('span',{textContent:icon}),name))))];return[form(draft,true)]},
-detail(){const g=cur();if(!g)return views.home();const ring=el('div',{className:'ring'},el('div',{},el('span',{className:'ico',textContent:g.icon}),el('b',{textContent:g.target?Math.floor(pct(g))+'%':'∞'}),p('terkumpul')));ring.style.background=`conic-gradient(var(--acc),var(--gold) ${g.target?pct(g):100}%,var(--soft) 0)`;
+detail(){const g=cur();if(!g)return views.home();const ring=el('div',{className:'ring'},el('div',{},el('span',{className:'ico',textContent:g.icon}),el('b',{textContent:progressLabel(g)}),p('terkumpul')));ring.style.background=`conic-gradient(var(--acc),var(--gold) ${g.target?pct(g):100}%,var(--soft) 0)`;
 const owe=debt(g.items),out=[card(...(notice?[p(notice,'note')]:[]),h2(g.icon+' '+g.name),ring,p(money(total(g)),'big'),g.target?p('dari '+money(g.target)):null,stats(g),...(full(g)?[el('div',{className:'max',textContent:'MAX · Target penuh'}),btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')})]:[]),...(owe>0?[p('Pinjaman belum dikembalikan: '+money(owe),'note')]:[]),btn('Deposit',()=>{editing=null;mode='dep';go('add')}),btn('Tarik / pinjam',()=>{editing=null;mode='wd';go('add')},'btn ghost'),btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'),btn('Ubah goal ini',()=>go('edit'),'btn ghost'),sure('🗑️ Hapus goal ini',()=>{S.goals=S.goals.filter(x=>x!==g);S.active=S.goals[0]?.id;view='home';save();scrollTo(0,0)},'btn ghost'))];
 if(g.target)out.push(card(h2('Level'),el('div',{className:'lv'},...['🌱','🌿','🌳','🏆'].map((x,i)=>el('span',{className:pct(g)>=(i+1)*25?'on':''},x,el('small',{textContent:(i+1)*25+'%'}))))));
 if(g.stops&&g.stops.length)out.push(card(h2('Peta perjalanan'),p(g.stops.join(' → '),'')));
@@ -177,8 +662,28 @@ a.onkeydown=e=>{if(e.key==='Enter')send()};
 return[card(h2(old?'Ubah catatan':'Catat transaksi'),old?p(TYPES[type],''):tabs,...field('Untuk goal',gs,'gs'),...field('Jumlah (Rp)',a,'amt'),...(type==='wd'&&ending(g)?[btn('Isi semua saldo dari tempat yang dipilih',()=>{const v=have[b.value]||0;a.value=v?v.toLocaleString('id-ID'):''},'ghost')]:[]),...field(out?'Alasan':'Sumber',s,'src'),...field(out?'Diambil dari':'Disimpan di',b,'bk'),...field('Tanggal',d,'dt'),...field('Catatan (boleh kosong)',note,'nt'),
 ...(type==='wd'&&ending(g)?[p('Jika alasan “Goal selesai” dipilih dan semua saldo ditarik, goal beserta riwayatnya dihapus permanen.','note')]:[]),...(out?[p(type==='loan'?'Pinjam: nanti dikembalikan lewat “Bayar pinjaman”.':'Tarik: uang dipakai dan tidak perlu dikembalikan.'),p('Saldo goal ini: '+money(total(g)))]:type==='pay'?[p('Sisa pinjaman: '+money(debt(g.items)))]:[]),
 btn('Simpan',send),...(old?[btn('Batal',()=>{editing=null;go('history')},'btn ghost')]:[]),msg)]},
-account(){const n=S.goals.reduce((a,g)=>a+g.items.length,0),id=idField(),msg=p('');
-return[card(h2('🎨 Tema'),el('div',{className:'seg'},...Object.entries(THEMES).map(([k,t])=>el('button',{type:'button',textContent:t,className:(S.theme||'hijau')===k?'on':'',onclick:()=>{if(!ready)return;S.theme=k;save()}})))),card(h2('🪪 User ID'),p(S.userId,'big'),...(S.idChanged?[p('User ID sudah pernah diganti, jadi sekarang tetap.')]:[...field('Ganti User ID (hanya bisa satu kali)',id,'uid'),btn('Simpan User ID',()=>{const v=id.value.trim();if(!ready||!v||v===S.userId){msg.textContent='Isi User ID yang baru.';return}S.userId=v;S.idChanged=true;save()}),msg]),p('Nama panggilan profil; akses data menggunakan akun email.'),btn('Keluar',logout,'btn ghost'),p('Keluar dari akun Milestone. Catatan tetap tersimpan di database.')),card(h2('👤 Info akun'),p(account.signed?(account.name||'Pengguna Milestone'):'Belum masuk','big'),p(account.signed?'Sudah masuk. Catatan tersimpan di akunmu.':'Masuk untuk mengakses catatan.'),p(`${S.goals.length} goal · ${n} catatan setoran`,''))]},
+account(){
+  const transactionCount=S.goals.reduce((sum,goal)=>sum+goal.items.length,0);
+  const id=idField(), message=p('');
+  const themeButtons=Object.entries(THEMES).map(([key,label])=>el('button',{
+    type:'button',textContent:label,className:(S.theme||'hijau')===key?'on':'',
+    onclick:()=>{if(!ready)return;S.theme=key;save();}
+  }));
+  const updateName=()=>{
+    const name=id.value.trim();
+    if(!ready||!name||name===S.userId){message.textContent='Isi User ID yang baru.';return;}
+    S.userId=name;S.idChanged=true;save();
+  };
+  const profile=card(h2('🪪 User ID'),p(S.userId,'big profile-name'),
+    ...(S.idChanged?[p('User ID sudah pernah diganti, jadi sekarang tetap.')]:
+      [...field('Ganti User ID (hanya bisa satu kali)',id,'uid'),btn('Simpan User ID',updateName),message]),
+    p('Nama panggilan profil; akses data menggunakan akun email.'));
+  const info=card(h2('👤 Info akun'),p(session.user.email||'Pengguna Milestone','account-email'),
+    p(`${S.goals.length} goal · ${transactionCount} transaksi`),
+    el('div',{className:'account-actions'},btn('Muat versi cloud',reloadCloud,'ghost'),btn('Keluar',logout,'ghost')));
+  return[card(h2('🎨 Tema'),el('div',{className:'seg'},...themeButtons)),profile,info,
+    ...(!row&&!pending&&!S.goals.length?[migrationCard()]:[])];
+},
 history(){const rows=S.goals.flatMap(g=>g.items.map(x=>({g,x}))).sort((a,b)=>b.x.d.localeCompare(a.x.d)),msg=p(notice,'note');
 return[card(h2('📜 Riwayat semua goal'),msg,...(rows.length?rows.map(({g,x})=>el('div',{className:'hist'},el('div',{},el('b',{textContent:signed(x),className:x.a<0?'neg':''}),p(`${TYPES[kind(x)]} · ${g.name} · ${x.d} · ${x.s}${S.hide?'':' · '+(x.b||'Bank belum dipilih')}${x.n?' · '+x.n:''}`)),
 el('div',{className:'acts'},btn('Ubah',()=>{S.active=g.id;editing=x;go('add')},'ghost'),sure('Hapus',()=>{const next=g.items.filter(y=>y!==x);if(!valid(next)){msg.textContent='Tidak bisa dihapus: saldo atau pinjaman jadi minus. Hapus penarikan atau pembayaran terkait dulu.';scrollTo(0,0);return}g.items=next;save()})))):[p('Belum ada catatan.')]))]}};
@@ -188,8 +693,11 @@ t.oninput=()=>{t.value=num(t.value)?num(t.value).toLocaleString('id-ID'):''};
 return card(h2(isNew?'Goal baru':'Ubah goal'),...field('Nama goal',name,'fn'),...field('Target (Rp)',t,'ft'),...field('Tanggal target (boleh kosong)',d,'fd'),...(['🏡','🕋','✈️'].includes(g.icon)||(g.stops||[]).length?field('Tujuan perjalanan, pisahkan dengan koma (boleh kosong)',st,'fs'):[]),...field('Alasanku (boleh kosong)',n,'fa'),
 btn('Simpan goal',()=>{if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!name.value.trim()){msg.textContent='Isi nama goal dulu.';return}const v={icon:icon.value,name:name.value.trim(),target:num(t.value),date:d.value,note:n.value.trim(),stops:st.value.split(',').map(x=>x.trim()).filter(Boolean)};if(isNew){const id=uid();S.goals.push({id,items:[],...v});S.active=id}else Object.assign(g,v);view='detail';save();scrollTo(0,0)}),btn('Batal',()=>go(isNew?'home':'detail'),'btn ghost'),msg)}
 const NAV=[['home','🏠','Goals'],['add','➕','Catat'],['history','📜','Riwayat'],['new','🎯','Goal baru'],['account','👤','Akun']];
-function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery;$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
-(async()=>{if(!client){ready=true;authMessage='Supabase gagal dimuat. Periksa internet.';render();return}client.auth.onAuthStateChange((event,next)=>{if(event==='PASSWORD_RECOVERY'){recovery=true;session=next;ready=true;setTimeout(render,0);return}if(event==='SIGNED_OUT'){setTimeout(()=>{if(session)loadSession(null)},0);return}if(event==='SIGNED_IN'&&next?.user.id!==session?.user.id&&!busy){setTimeout(()=>loadSession(next),0)} });const {data,error}=await client.auth.getSession();if(error)authMessage=error.message;if(!recovery)await loadSession(data?.session||null)})();
+function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
+void initializeAuth();
 render();
+window.addEventListener('beforeunload',event=>{
+  if(pending){event.preventDefault();event.returnValue='';}
+});
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('.btn,.grid button,#nav button');if(!b)return;const r=b.getBoundingClientRect(),s=Math.max(r.width,r.height),d=document.createElement('i');d.className='rip';Object.assign(d.style,{width:s+'px',height:s+'px',left:e.clientX-r.left-s/2+'px',top:e.clientY-r.top-s/2+'px'});b.style.overflow='hidden';b.append(d);setTimeout(()=>d.remove(),600)});
 </script></body></html>
