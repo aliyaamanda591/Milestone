@@ -63,6 +63,11 @@ b.max,div.max{display:inline-block;padding:3px 10px;border-radius:20px;backgroun
 .auth-switch button{min-height:44px}
 .auth-help{margin:6px 0}
 .auth-password-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.simulation-presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.simulation-presets button{flex:1 1 80px;min-height:40px;text-align:center}
+.simulation-presets button[aria-pressed=true]{border-color:var(--acc);background:var(--in);color:var(--acc)}
+.simulation-result{margin-top:14px;padding:12px;border-radius:12px;background:var(--in);overflow-wrap:anywhere}
+.simulation-result strong{display:block;font-size:16px;color:var(--hl)}
 </style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -616,6 +621,54 @@ const ending=g=>full(g)||!!g.closing;
 function stats(g){const box=(t,v)=>el('div',{},el('small',{textContent:t}),el('b',{textContent:v}));
 const days=g.date?Math.round((Date.parse(g.date)-Date.parse(today))/864e5):null,left=Math.max(0,g.target-total(g));
 return el('div',{className:'stats'},box('Terkumpul',money(total(g))),box('Sisa',g.target?money(left):'Tanpa batas'),box('Waktu',full(g)?'Selesai':days===null?'Belum diatur':days>0?days+' hari lagi':days===0?'Hari ini':'Lewat '+(-days)+' hari'),box('Perlu per bulan',full(g)||!g.target||!(days>0)?'—':money(left/Math.max(1,Math.ceil(days/30.44)))),box('Perlu per hari',full(g)||!g.target||!(days>0)?'—':money(Math.ceil(left/days))))}
+const simulationDate=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+function monthlyProjection(remaining,amount,start=today){
+  if(!Number.isSafeInteger(amount)||amount<=0)return null;
+  const months=Math.ceil(remaining/amount);
+  const startDate=new Date(start+'T00:00:00Z');
+  const date=new Date(startDate);
+  date.setUTCMonth(startDate.getUTCMonth()+months,1);
+  if(!Number.isFinite(date.getTime())||date.getUTCFullYear()>9999)return {months,date:null};
+  const endOfMonth=new Date(date);
+  endOfMonth.setUTCMonth(date.getUTCMonth()+1,0);
+  date.setUTCDate(Math.min(startDate.getUTCDate(),endOfMonth.getUTCDate()));
+  return {months,date};
+}
+function simulationCard(goal){
+  const title=h2('Simulasi setoran');
+  if(full(goal))return card(title,p('Target sudah tercapai.'));
+  if(!goal.target)return card(title,p('Isi nominal target di pengaturan goal untuk memakai simulasi.'));
+  if(S.hide)return card(title,p('Tampilkan saldo untuk melihat simulasi.'));
+  const remaining=goal.target-total(goal);
+  const input=el('input',{type:'text',inputMode:'numeric',autocomplete:'off',placeholder:'Contoh: 5.000.000'});
+  const output=el('div',{className:'simulation-result'});
+  output.setAttribute('role','status');
+  const presets=[3000000,5000000,7000000].map(value=>[value,
+    btn(rp(value),()=>{input.value=value.toLocaleString('id-ID');update();},'ghost')]);
+  function update(){
+    const digits=input.value.replace(/\D/g,'');
+    const amount=Number(digits);
+    const valid=Number.isSafeInteger(amount);
+    input.value=digits&&valid?amount.toLocaleString('id-ID'):digits;
+    for(const [value,button] of presets)button.setAttribute('aria-pressed',String(value===amount));
+    const projection=monthlyProjection(remaining,amount);
+    if(!projection){
+      output.replaceChildren(p(valid?'Pilih atau isi setoran bulanan untuk melihat perkiraan.':'Nominal terlalu besar.'));
+      return;
+    }
+    const {months,date}=projection;
+    const duration=months.toLocaleString('id-ID')+' bulan';
+    const headline=el('strong',{textContent:date?simulationDate.format(date):'Tanggal di luar rentang simulasi'});
+    const targetDate=Date.parse(goal.date);
+    const comparison=date&&targetDate>Date.parse(today)?p(date.getTime()<=targetDate?'Sesuai tenggat goal.':'Lewat tenggat goal. Coba setoran lebih besar.'):null;
+    output.replaceChildren(headline,p(duration+' dengan setoran '+rp(amount)+' per bulan.'),...(comparison?[comparison]:[]));
+  }
+  input.oninput=update;
+  update();
+  return card(title,...field('Setoran per bulan (Rp)',input,'simulation-amount'),
+    el('div',{className:'simulation-presets'},...presets.map(([,button])=>button)),
+    output,p('Perkiraan dimulai bulan depan dengan setoran tetap, tanpa bunga atau penarikan.'));
+}
 function stored(sum){const rows=Object.entries(sum).filter(([,v])=>v>0).sort((x,y)=>y[1]-x[1]),all=rows.reduce((s,[,v])=>s+v,0);
 if(S.hide)return card(h2('🏦 Disimpan di'),p('Disembunyikan'));if(!rows.length)return card(h2('🏦 Disimpan di'),p('Muncul setelah ada saldo.'));
 const list=el('div'),find=el('input',{type:'search',placeholder:'Cari bank atau e-wallet…',ariaLabel:'Cari bank atau e-wallet',autocomplete:'off'});
@@ -634,6 +687,7 @@ out.push(btn('Buat goal',()=>{draft=null;go('new')}),el('details',{className:'c'
 new(){if(!draft)return[card(h2('Mau nabung untuk apa?'),el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{type:'button',onclick:()=>{draft={icon,name,target};render()}},el('span',{textContent:icon}),name))))];return[form(draft,true)]},
 detail(){const g=cur();if(!g)return views.home();const ring=el('div',{className:'ring'},el('div',{},el('span',{className:'ico',textContent:g.icon}),el('b',{textContent:progressLabel(g)}),p('terkumpul')));ring.style.background=`conic-gradient(var(--acc),var(--gold) ${g.target?pct(g):100}%,var(--soft) 0)`;
 const owe=debt(g.items),out=[card(...(notice?[p(notice,'note')]:[]),h2(g.icon+' '+g.name),ring,p(money(total(g)),'big'),g.target?p('dari '+money(g.target)):null,stats(g),...(full(g)?[el('div',{className:'max',textContent:'MAX · Target penuh'}),btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')})]:[]),...(owe>0?[p('Pinjaman belum dikembalikan: '+money(owe),'note')]:[]),btn('Deposit',()=>{editing=null;mode='dep';go('add')}),btn('Tarik / pinjam',()=>{editing=null;mode='wd';go('add')},'btn ghost'),btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'),btn('Ubah goal ini',()=>go('edit'),'btn ghost'),sure('🗑️ Hapus goal ini',()=>{S.goals=S.goals.filter(x=>x!==g);S.active=S.goals[0]?.id;view='home';save();scrollTo(0,0)},'btn ghost'))];
+out.push(simulationCard(g));
 if(g.target)out.push(card(h2('Level'),el('div',{className:'lv'},...['🌱','🌿','🌳','🏆'].map((x,i)=>el('span',{className:pct(g)>=(i+1)*25?'on':''},x,el('small',{textContent:(i+1)*25+'%'}))))));
 if(g.stops&&g.stops.length)out.push(card(h2('Peta perjalanan'),p(g.stops.join(' → '),'')));
 const sum=bankSum(g.items);
