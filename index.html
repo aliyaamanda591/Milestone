@@ -68,7 +68,23 @@ b.max,div.max{display:inline-block;padding:3px 10px;border-radius:20px;backgroun
 .simulation-presets button[aria-pressed=true]{border-color:var(--acc);background:var(--in);color:var(--acc)}
 .simulation-result{margin-top:14px;padding:12px;border-radius:12px;background:var(--in);overflow-wrap:anywhere}
 .simulation-result strong{display:block;font-size:16px;color:var(--hl)}
-</style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
+.goal-tabs{margin-top:14px}
+.goal-menu{margin-top:12px}
+.goal-menu summary{padding:8px 0}
+.danger{color:#FDA4AF}
+html[data-theme=terang] .danger{color:#a11434}
+.sync-info{color:#93C5FD}
+html[data-theme=terang] .sync-info{color:#235981}
+.conflict-panel:empty{display:none}
+.comparison-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.comparison-grid section{min-width:0;padding:10px;border-radius:12px;background:var(--in);overflow-wrap:anywhere}
+.comparison-grid h3{margin:0 0 6px;font-size:14px}
+.month-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
+.month-summary div{min-width:0;padding:8px;border-radius:10px;background:var(--in);overflow-wrap:anywhere}
+.monthly-progress{width:100%;accent-color:var(--acc)}
+.monthly-target .btn:not(.ghost){background-image:none;background:var(--acc);animation:none}
+.archive-entry{width:100%;margin-top:8px;padding:9px;text-align:left;overflow-wrap:anywhere}
+</style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="sync-comparison" class="c conflict-panel" aria-live="polite"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const $=i=>document.getElementById(i),num=s=>Number(String(s).replace(/\D/g,'')),rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
@@ -269,13 +285,57 @@ const sameTimestamp=(a,b)=>a===b || (a!=null&&b!=null&&Date.parse(a)===Date.pars
 const attemptId=()=>crypto.randomUUID?.()||uid()+uid();
 function syncStatus(state,message){
   syncState=state;
-  $('status').textContent=message;
+  const status=$('status');
+  status.textContent=message;
+  status.className='m'+(state==='error'?' danger':state==='conflict'?' sync-info':'');
   const actions=$('sync-actions');
   actions.replaceChildren();
+  const comparison=$('sync-comparison');
+  if(comparison)comparison.replaceChildren();
+  if(state==='conflict')actions.append(btn('Lihat perbedaan',()=>void showConflictComparison(),'ghost sync-info'));
   if(state==='error')actions.append(btn('Coba simpan lagi',()=>void flushSave(),'ghost'));
   if(['error','conflict'].includes(state)){
     actions.append(btn('Unduh perubahan lokal',()=>downloadBackup(S),'ghost'),
       btn('Muat versi cloud',reloadCloud,'ghost'));
+  }
+}
+function transactionRows(data){
+  const goals=Array.isArray(data?.goals)?data.goals:[];
+  return goals.flatMap(goal=>goal.items.map(item=>({goal,item})));
+}
+function differentTransactions(source,other){
+  const key=({goal,item})=>JSON.stringify([goal.id,kind(item),item.a,item.d,item.s||'',item.b||'',item.n||'']);
+  const counts=new Map();
+  for(const entry of other){const id=key(entry);counts.set(id,(counts.get(id)||0)+1);}
+  return source.filter(entry=>{
+    const id=key(entry),count=counts.get(id)||0;
+    if(!count)return true;
+    counts.set(id,count-1);
+    return false;
+  }).sort((a,b)=>b.item.d.localeCompare(a.item.d));
+}
+async function showConflictComparison(){
+  if(!session||syncState!=='conflict')return;
+  const panel=$('sync-comparison');
+  const generation=epoch;
+  panel.replaceChildren(p('Memuat versi cloud…'));
+  try{
+    const result=await readRow(session.user.id);
+    if(generation!==epoch||syncState!=='conflict')return;
+    if(result.error)throw result.error;
+    const local=transactionRows(S),cloud=transactionRows(result.data?.data);
+    const column=(label,entries)=>el('section',{},el('h3',{textContent:label}),
+      ...(entries.length?entries.map(({goal,item})=>el('div',{className:'hist'},
+        el('b',{textContent:signed(item)}),p(goal.name+' · '+item.d+' · '+TYPES[kind(item)]))):
+        [p('Tidak ada transaksi yang hanya muncul di versi ini.')]));
+    panel.replaceChildren(h2('Perbedaan transaksi'),
+      p('Transaksi yang diedit bisa muncul di kedua sisi. Pengaturan dan perubahan goal tidak ditampilkan.'),
+      el('div',{className:'comparison-grid'},column('Hanya di tab ini',differentTransactions(local,cloud)),
+        column('Hanya di cloud',differentTransactions(cloud,local))),
+      p('Unduh perubahan lokal sebelum memuat versi cloud jika masih diperlukan.'),
+      btn('Tutup perbandingan',()=>panel.replaceChildren(),'ghost'));
+  }catch{
+    if(generation===epoch&&syncState==='conflict')panel.replaceChildren(p('Versi cloud belum bisa dibandingkan. Coba lagi.','note'));
   }
 }
 function downloadBackup(value){
@@ -429,7 +489,7 @@ async function loadSession(next,knownRow){
   if(session&&pending&&knownRow===undefined)
     suspendedDrafts.set(session.user.id,{row,pending,inFlight});
   session=next;ready=false;readFailed=false;row=null;pending=null;inFlight=null;writing=null;
-  S=fresh();view='home';editing=null;draft=null;notice='';mode='dep';
+  S=fresh();historyMonth='';view='home';editing=null;draft=null;notice='';mode='dep';
   syncStatus('',next?'Memuat data akun…':'Masuk untuk mengakses tabungan');
   if(!next){ready=true;render();return;}
   render();
@@ -534,6 +594,34 @@ function showRecovery(next){
 }
 
 const total=g=>g.items.reduce((a,x)=>a+x.a,0),pct=g=>g.target?Math.min(100,total(g)/g.target*100):0,cur=()=>S.goals.find(g=>g.id===S.active)||S.goals[0];
+const activeGoals=()=>S.goals.filter(goal=>!goal.archivedAt);
+function goalTabs(showArchive){
+  const tabs=[['home','Goal aktif'],['archive','Arsip']].map(([name,label])=>{
+    const selected=(name==='archive')===showArchive;
+    const button=btn(label,()=>go(name),selected?'on':'');
+    button.setAttribute('aria-pressed',String(selected));
+    return button;
+  });
+  return el('div',{className:'seg goal-tabs'},...tabs);
+}
+function archiveGoal(goal){
+  goal.archivedAt=today;
+  delete goal.closing;
+  if(S.pin===goal.id)S.pin='';
+  editing=null;mode='dep';view='archive';
+  notice='Goal diarsipkan. Riwayatnya tetap tersedia.';
+  save();scrollTo(0,0);
+}
+function restoreGoal(goal){
+  delete goal.archivedAt;
+  S.active=goal.id;
+  view='detail';
+  notice='Goal aktif kembali.';
+  save();scrollTo(0,0);
+}
+function startDeposit(goal){
+  S.active=goal.id;editing=null;mode='dep';go('add');
+}
 const progressNumber=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
 function progressLabel(g){
   if(!g.target)return '∞';
@@ -642,6 +730,7 @@ function simulationCard(goal){
   const remaining=goal.target-total(goal);
   const input=el('input',{type:'text',inputMode:'numeric',autocomplete:'off',placeholder:'Contoh: 5.000.000'});
   const output=el('div',{className:'simulation-result'});
+  const useAmount=btn('Pakai sebagai target bulan ini',()=>setMonthlyTarget(goal,num(input.value)),'btn ghost');
   output.setAttribute('role','status');
   const presets=[3000000,5000000,7000000].map(value=>[value,
     btn(rp(value),()=>{input.value=value.toLocaleString('id-ID');update();},'ghost')]);
@@ -652,6 +741,7 @@ function simulationCard(goal){
     input.value=digits&&valid?amount.toLocaleString('id-ID'):digits;
     for(const [value,button] of presets)button.setAttribute('aria-pressed',String(value===amount));
     const projection=monthlyProjection(remaining,amount);
+    useAmount.disabled=!projection;
     if(!projection){
       output.replaceChildren(p(valid?'Pilih atau isi setoran bulanan untuk melihat perkiraan.':'Nominal terlalu besar.'));
       return;
@@ -667,7 +757,69 @@ function simulationCard(goal){
   update();
   return card(title,...field('Setoran per bulan (Rp)',input,'simulation-amount'),
     el('div',{className:'simulation-presets'},...presets.map(([,button])=>button)),
-    output,p('Perkiraan dimulai bulan depan dengan setoran tetap, tanpa bunga atau penarikan.'));
+    output,useAmount,p('Perkiraan dimulai bulan depan dengan setoran tetap, tanpa bunga atau penarikan.'));
+}
+function setMonthlyTarget(goal,amount){
+  if(!Number.isSafeInteger(amount)||amount<0)return;
+  const key=today.slice(0,7);
+  goal.monthlyTargets={...goal.monthlyTargets};
+  if(amount)goal.monthlyTargets[key]=amount;
+  else delete goal.monthlyTargets[key];
+  save();
+  $('monthly-target')?.focus();
+}
+function monthlyTargetCard(goal){
+  const key=today.slice(0,7);
+  const target=goal.monthlyTargets?.[key]||0;
+  const deposits=goal.items.reduce((sum,item)=>item.d.startsWith(key)&&kind(item)==='dep'?sum+item.a:sum,0);
+  const input=el('input',{inputMode:'numeric',autocomplete:'off',placeholder:'Contoh: 500.000',value:target?target.toLocaleString('id-ID'):''});
+  const message=p('','note');
+  const saveTarget=()=>{
+    const amount=num(input.value);
+    if(!Number.isSafeInteger(amount)){message.textContent='Nominal terlalu besar.';return;}
+    setMonthlyTarget(goal,amount);
+  };
+  const progress=el('progress',{max:target||1,value:Math.min(target,Math.max(0,deposits)),className:'monthly-progress'});
+  progress.setAttribute('aria-label','Progres target bulan ini');
+  const status=target&&deposits>=target?p('Target bulan ini tercapai.','note'):null;
+  const panel=card(h2('Target bulan ini'),p(target?money(deposits)+' dari '+money(target):money(deposits)+' disetor bulan ini'),
+    target&&!S.hide?progress:null,status,
+    target&&deposits<target?p('Sisa setoran '+money(target-deposits)):null,
+    S.hide?null:el('div',{},...field('Target setoran bulan ini (Rp)',input,'monthly-target'),
+      btn('Simpan target bulan ini',saveTarget,'btn ghost'),message),
+    btn('Catat setoran',()=>startDeposit(goal)));
+  panel.className+=' monthly-target';
+  return panel;
+}
+const historyMonthFormat=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'});
+let historyMonth='';
+function summarizeMonth(rows,month){
+  return rows.reduce((summary,{item})=>{
+    if(!item.d.startsWith(month+'-'))return summary;
+    if(item.a>=0)summary.inflow+=item.a;
+    else summary.outflow-=item.a;
+    summary.count++;
+    return summary;
+  },{inflow:0,outflow:0,count:0});
+}
+function historyEntry(goal,item,actions){
+  return el('div',{className:'hist'},el('b',{textContent:signed(item),className:item.a<0?'neg':''}),
+    p([TYPES[kind(item)],goal.name,item.d,item.s,S.hide?'':item.b,item.n].filter(Boolean).join(' · ')),actions);
+}
+function monthlyHistory(rows){
+  const current=today.slice(0,7);
+  const months=[...new Set([current,...rows.map(({item})=>item.d.slice(0,7)).filter(key=>/^\d{4}-\d{2}$/.test(key)&&Number.isFinite(Date.parse(key+'-01T00:00:00Z')))])].sort().reverse();
+  const selected=months.includes(historyMonth)?historyMonth:current;
+  const select=el('select',{onchange:()=>{historyMonth=select.value;render();}},
+    ...months.map(month=>el('option',{value:month,textContent:historyMonthFormat.format(new Date(month+'-01T00:00:00Z'))})));
+  select.value=selected;
+  const {inflow,outflow,count}=summarizeMonth(rows,selected);
+  const net=inflow-outflow;
+  const metric=(label,value)=>el('div',{},p(label),el('b',{textContent:value}));
+  return card(h2('Ringkasan bulanan'),...field('Bulan ringkasan',select,'history-month'),
+    count?el('div',{className:'month-summary'},metric('Uang masuk',money(inflow)),metric('Uang keluar',money(outflow)),
+      metric('Perubahan saldo',(net<0?'− ':net>0?'+ ':'')+money(Math.abs(net)))):p('Belum ada transaksi di bulan ini.'),
+    p('Uang masuk mencakup setoran dan bayar pinjaman. Uang keluar mencakup penarikan dan pinjaman.'));
 }
 function stored(sum){const rows=Object.entries(sum).filter(([,v])=>v>0).sort((x,y)=>y[1]-x[1]),all=rows.reduce((s,[,v])=>s+v,0);
 if(S.hide)return card(h2('🏦 Disimpan di'),p('Disembunyikan'));if(!rows.length)return card(h2('🏦 Disimpan di'),p('Muncul setelah ada saldo.'));
@@ -676,27 +828,51 @@ const draw=()=>{const words=find.value.toLowerCase().split(/\s+/).filter(Boolean
 list.replaceChildren(...(found.length?found.map(([k,v])=>{const part=v/all*100,line=el('i');line.style.width=part+'%';return el('div',{className:'bankrow'},el('span',{className:'badge',textContent:k.replace(/^Bank /,'').slice(0,3).toUpperCase()}),el('div',{},el('div',{className:'row'},el('span',{textContent:k}),el('small',{textContent:Math.round(part)+'%'})),el('b',{textContent:rp(v)}),el('div',{className:'bar'},line)))}):[p('Tidak ditemukan.')]))};
 find.oninput=draw;draw();return card(h2('🏦 Disimpan di'),p(`${rows.length} tempat · total ${rp(all)}`),find,list)}
 const views={
-home(){const all=S.goals.reduce((a,g)=>a+total(g),0);
-const out=[card(el('div',{className:'row'},p('Total semua tabungan'),balanceVisibilityButton()),p(money(all),'big'),p(S.goals.length+' goal'))];
+home(){const goals=activeGoals(),all=S.goals.reduce((a,g)=>a+total(g),0);
+const out=[goalTabs(false),card(el('div',{className:'row'},p('Total semua tabungan'),balanceVisibilityButton()),p(money(all),'big'),p(goals.length+' goal aktif'))];
 if(notice)out.unshift(card(p(notice,'note')));
 const guide=card(h2('Cara membuat goal'),el('ol',{},...['Tekan “Buat goal”, lalu pilih jenisnya atau “Goal lain”.','Isi nama dan target. Target boleh dikosongkan.','Tambahkan tanggal target agar muncul saran setoran per bulan.','Tekan “Simpan goal”.','Setiap menabung, buka “Catat”, isi jumlah, lalu “Simpan”.'].map(t=>el('li',{textContent:t}))),p('Halaman ini hanya mencatat. Uangmu tetap di bank atau e-wallet.'));
 if(!ready)return[card(p('Memuat…'))];
-if(!S.goals.length)return[...(notice?[card(p(notice,'note'))]:[]),card(h2('Belum ada goal'),p('Mulai dari satu tujuan yang paling penting buatmu.'),btn('Buat goal',()=>{draft=null;go('new')})),guide];
-[...S.goals].sort((a,b)=>(b.id===S.pin)-(a.id===S.pin)).forEach(g=>out.push(el('button',{type:'button',className:'c',onclick:()=>{S.active=g.id;go('detail')}},el('div',{className:'row'},el('div',{className:'row'},el('div',{className:'ic',textContent:g.icon}),el('div',{},el('b',{textContent:(g.id===S.pin?'📌 ':'')+g.name}),p(g.target?'Target '+money(g.target):'Tanpa batas'))),el('b',{className:full(g)?'max':'',textContent:full(g)?'MAX':progressLabel(g)})),g.target?bar(g):null,stats(g),full(g)?p('Target penuh, sudah bisa ditarik.'):g.target&&!g.date?p('Isi tanggal target agar muncul hitungan per bulan.'):null)));
+if(!goals.length)return[...out,card(h2('Belum ada goal aktif'),p('Mulai dari satu tujuan yang paling penting buatmu.'),btn('Buat goal',()=>{draft=null;go('new')})),guide];
+[...goals].sort((a,b)=>(b.id===S.pin)-(a.id===S.pin)).forEach(g=>out.push(el('button',{type:'button',className:'c',onclick:()=>{S.active=g.id;go('detail')}},el('div',{className:'row'},el('div',{className:'row'},el('div',{className:'ic',textContent:g.icon}),el('div',{},el('b',{textContent:(g.id===S.pin?'📌 ':'')+g.name}),p(g.target?'Target '+money(g.target):'Tanpa batas'))),el('b',{className:full(g)?'max':'',textContent:full(g)?'MAX':progressLabel(g)})),g.target?bar(g):null,stats(g),full(g)?p('Target penuh, sudah bisa ditarik.'):g.target&&!g.date?p('Isi tanggal target agar muncul hitungan per bulan.'):null)));
 out.push(btn('Buat goal',()=>{draft=null;go('new')}),el('details',{className:'c'},el('summary',{textContent:'Panduan'}),...[...guide.children].slice(1)));return out},
 new(){if(!draft)return[card(h2('Mau nabung untuk apa?'),el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{type:'button',onclick:()=>{draft={icon,name,target};render()}},el('span',{textContent:icon}),name))))];return[form(draft,true)]},
+archive(){
+  const goals=S.goals.filter(goal=>goal.archivedAt).sort((a,b)=>b.archivedAt.localeCompare(a.archivedAt));
+  return[goalTabs(true),card(h2('Arsip goal'),notice?p(notice,'note'):null,
+    ...(goals.length?goals.map(goal=>btn(goal.icon+' '+goal.name+' · '+goal.archivedAt,()=>{
+      S.active=goal.id;go('detail');
+    },'ghost archive-entry')):[p('Belum ada goal yang diarsipkan.')]))];
+},
 detail(){const g=cur();if(!g)return views.home();const ring=el('div',{className:'ring'},el('div',{},el('span',{className:'ico',textContent:g.icon}),el('b',{textContent:progressLabel(g)}),p('terkumpul')));ring.style.background=`conic-gradient(var(--acc),var(--gold) ${g.target?pct(g):100}%,var(--soft) 0)`;
-const owe=debt(g.items),out=[card(...(notice?[p(notice,'note')]:[]),h2(g.icon+' '+g.name),ring,p(money(total(g)),'big'),g.target?p('dari '+money(g.target)):null,stats(g),...(full(g)?[el('div',{className:'max',textContent:'MAX · Target penuh'}),btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')})]:[]),...(owe>0?[p('Pinjaman belum dikembalikan: '+money(owe),'note')]:[]),btn('Deposit',()=>{editing=null;mode='dep';go('add')}),btn('Tarik / pinjam',()=>{editing=null;mode='wd';go('add')},'btn ghost'),btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'),btn('Ubah goal ini',()=>go('edit'),'btn ghost'),sure('🗑️ Hapus goal ini',()=>{S.goals=S.goals.filter(x=>x!==g);S.active=S.goals[0]?.id;view='home';save();scrollTo(0,0)},'btn ghost'))];
-out.push(simulationCard(g));
+const owe=debt(g.items);
+const details=[...(notice?[p(notice,'note')]:[]),h2(g.icon+' '+g.name),ring,p(money(total(g)),'big'),
+  g.target?p('dari '+money(g.target)):null,stats(g),g.achievedAt?p('Target tercapai pada '+g.achievedAt):null,
+  owe>0?p('Pinjaman belum dikembalikan: '+money(owe),'note'):null];
+if(g.archivedAt){
+  details.push(p('Diarsipkan pada '+g.archivedAt),btn('Aktifkan kembali',()=>restoreGoal(g)),btn('Kembali ke arsip',()=>go('archive'),'btn ghost'));
+}else{
+  const menu=el('details',{className:'goal-menu'},el('summary',{textContent:'⋯ Pilihan goal'}),
+    btn('Tarik / pinjam',()=>{editing=null;mode='wd';go('add')},'btn ghost'),
+    btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'),
+    btn('Ubah goal ini',()=>go('edit'),'btn ghost'),
+    btn('Arsipkan goal',()=>archiveGoal(g),'btn ghost'));
+  if(full(g)||g.closing)menu.append(btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')},'btn ghost'));
+  details.push(menu);
+}
+const out=[card(...details)];
+if(!g.archivedAt)out.push(monthlyTargetCard(g),simulationCard(g));
 if(g.target)out.push(card(h2('Level'),el('div',{className:'lv'},...['🌱','🌿','🌳','🏆'].map((x,i)=>el('span',{className:pct(g)>=(i+1)*25?'on':''},x,el('small',{textContent:(i+1)*25+'%'}))))));
 if(g.stops&&g.stops.length)out.push(card(h2('Peta perjalanan'),p(g.stops.join(' → '),'')));
 const sum=bankSum(g.items);
 out.push(stored(sum));out.push(...activity(g));
+if(g.archivedAt)out.push(card(h2('Riwayat goal'),...(g.items.length?
+  [...g.items].sort((a,b)=>b.d.localeCompare(a.d)).map(item=>historyEntry(g,item)):[p('Belum ada transaksi.')])));
 if(g.note)out.push(card(h2('Alasanku'),p(g.note,'')));return out},
-edit(){const g=cur();return g?[form(g,false),card(sure('Hapus goal ini beserta riwayatnya',()=>{S.goals=S.goals.filter(x=>x!==g);S.active=S.goals[0]?.id;view='home';save()}))]:views.home()},
-add(){const g=cur();if(!g)return[card(p('Buat goal dulu, ya.'),btn('＋ Tambah goal',()=>{draft=null;go('new')}))];
+edit(){const g=cur();return g&&!g.archivedAt?[form(g,false),card(sure('Hapus goal ini beserta riwayatnya',()=>{S.goals=S.goals.filter(x=>x!==g);S.active=activeGoals()[0]?.id;view='home';save()},'ghost danger'))]:views.home()},
+add(){const goals=activeGoals(),g=goals.find(goal=>goal.id===S.active)||goals[0];if(!g)return[card(p('Buat atau aktifkan goal untuk mencatat transaksi.'),btn('＋ Tambah goal',()=>{draft=null;go('new')}))];
 const old=editing&&g.items.includes(editing)?editing:null,type=old?kind(old):mode,out=type==='wd'||type==='loan';
-const gs=el('select',{disabled:!!old,onchange:()=>{S.active=gs.value;render()}},...S.goals.map(x=>el('option',{value:x.id,textContent:x.name})));gs.value=g.id;
+const gs=el('select',{disabled:!!old,onchange:()=>{S.active=gs.value;render()}},...goals.map(x=>el('option',{value:x.id,textContent:x.name})));gs.value=g.id;
 const tabs=el('div',{className:'seg'},...Object.entries(TYPES).map(([k,t])=>el('button',{type:'button',textContent:t,className:k===type?'on':'',onclick:()=>{mode=k;render()}})));
 const a=el('input',{inputMode:'numeric',placeholder:'Contoh: 500.000',value:old?Math.abs(old.a).toLocaleString('id-ID'):''});
 const reasons=type==='dep'?['Gaji','THR','Bonus','Usaha','Lainnya']:type==='pay'?['Gaji','Bonus','Usaha','Lainnya']:[...(type==='wd'&&ending(g)?['Goal selesai / waktunya ditarik']:[]),'Kebutuhan mendadak','Kesehatan','Keluarga','Tagihan','Lainnya'];
@@ -710,11 +886,14 @@ a.oninput=()=>{a.value=num(a.value)?num(a.value).toLocaleString('id-ID'):''};
 const send=()=>{const v=num(a.value);if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!v){msg.textContent='Isi jumlahnya dulu.';return}if(!d.value){msg.textContent='Isi tanggalnya dulu.';return}if(!b.value){msg.textContent='Belum ada saldo yang bisa ditarik.';return}
 const item={a:out?-v:v,t:type,s:s.value,b:b.value==='Belum dipilih'?'':b.value,d:d.value,n:note.value.trim()},next=old?g.items.map(x=>x===old?item:x):[...g.items,item];
 if(!valid(next)){msg.textContent=type==='pay'?'Jumlahnya melebihi sisa pinjaman.':'Saldo tidak cukup. Cek jumlah dan tempat simpannya.';return}
-const before=pct(g),finishing=!old&&type==='wd'&&s.value==='Goal selesai / waktunya ditarik'&&ending(g);if(finishing)g.closing=true;g.items=next;
-if(finishing&&total(g)===0&&debt(g.items)===0){S.goals=S.goals.filter(x=>x!==g);S.active=S.goals[0]?.id||'';if(S.pin===g.id)S.pin='';editing=null;mode='dep';notice=`🎉 Selamat! Goal “${g.name}” selesai dan sudah dihapus dari daftar.`;view='home';save();scrollTo(0,0);confetti();return}const hit=[100,75,50,25].find(m=>before<m&&pct(g)>=m);editing=null;mode='dep';notice=hit?`🎉 Hebat! Goal ini sudah mencapai ${hit}%.`:'';view='detail';save();scrollTo(0,0);if(hit)confetti()};
+const before=pct(g),finishing=!old&&type==='wd'&&s.value==='Goal selesai / waktunya ditarik'&&ending(g);g.items=next;
+if(!g.achievedAt&&before<100&&full(g))g.achievedAt=d.value;
+if(finishing)g.closing=true;
+if(g.closing&&total(g)===0&&debt(g.items)===0){archiveGoal(g);confetti();return}
+const hit=[100,75,50,25].find(m=>before<m&&pct(g)>=m);editing=null;mode='dep';notice=hit?`🎉 Hebat! Goal ini sudah mencapai ${hit}%.`:'';view='detail';save();scrollTo(0,0);if(hit)confetti()};
 a.onkeydown=e=>{if(e.key==='Enter')send()};
 return[card(h2(old?'Ubah catatan':'Catat transaksi'),old?p(TYPES[type],''):tabs,...field('Untuk goal',gs,'gs'),...field('Jumlah (Rp)',a,'amt'),...(type==='wd'&&ending(g)?[btn('Isi semua saldo dari tempat yang dipilih',()=>{const v=have[b.value]||0;a.value=v?v.toLocaleString('id-ID'):''},'ghost')]:[]),...field(out?'Alasan':'Sumber',s,'src'),...field(out?'Diambil dari':'Disimpan di',b,'bk'),...field('Tanggal',d,'dt'),...field('Catatan (boleh kosong)',note,'nt'),
-...(type==='wd'&&ending(g)?[p('Jika alasan “Goal selesai” dipilih dan semua saldo ditarik, goal beserta riwayatnya dihapus permanen.','note')]:[]),...(out?[p(type==='loan'?'Pinjam: nanti dikembalikan lewat “Bayar pinjaman”.':'Tarik: uang dipakai dan tidak perlu dikembalikan.'),p('Saldo goal ini: '+money(total(g)))]:type==='pay'?[p('Sisa pinjaman: '+money(debt(g.items)))]:[]),
+...(type==='wd'&&ending(g)?[p('Jika alasan “Goal selesai” dipilih dan semua saldo ditarik, goal masuk arsip dan riwayatnya tetap tersedia.','note')]:[]),...(out?[p(type==='loan'?'Pinjam: nanti dikembalikan lewat “Bayar pinjaman”.':'Tarik: uang dipakai dan tidak perlu dikembalikan.'),p('Saldo goal ini: '+money(total(g)))]:type==='pay'?[p('Sisa pinjaman: '+money(debt(g.items)))]:[]),
 btn('Simpan',send),...(old?[btn('Batal',()=>{editing=null;go('history')},'btn ghost')]:[]),msg)]},
 account(){
   const transactionCount=S.goals.reduce((sum,goal)=>sum+goal.items.length,0);
@@ -738,9 +917,21 @@ account(){
   return[card(h2('🎨 Tema'),el('div',{className:'seg'},...themeButtons)),profile,info,
     ...(!row&&!pending&&!S.goals.length?[migrationCard()]:[])];
 },
-history(){const rows=S.goals.flatMap(g=>g.items.map(x=>({g,x}))).sort((a,b)=>b.x.d.localeCompare(a.x.d)),msg=p(notice,'note');
-return[card(h2('📜 Riwayat semua goal'),msg,...(rows.length?rows.map(({g,x})=>el('div',{className:'hist'},el('div',{},el('b',{textContent:signed(x),className:x.a<0?'neg':''}),p(`${TYPES[kind(x)]} · ${g.name} · ${x.d} · ${x.s}${S.hide?'':' · '+(x.b||'Bank belum dipilih')}${x.n?' · '+x.n:''}`)),
-el('div',{className:'acts'},btn('Ubah',()=>{S.active=g.id;editing=x;go('add')},'ghost'),sure('Hapus',()=>{const next=g.items.filter(y=>y!==x);if(!valid(next)){msg.textContent='Tidak bisa dihapus: saldo atau pinjaman jadi minus. Hapus penarikan atau pembayaran terkait dulu.';scrollTo(0,0);return}g.items=next;save()})))):[p('Belum ada catatan.')]))]}};
+history(){
+  const rows=transactionRows(S).sort((a,b)=>b.item.d.localeCompare(a.item.d));
+  const message=p(notice,'note');
+  const entries=rows.map(({goal,item})=>{
+    const remove=()=>{
+      const next=goal.items.filter(other=>other!==item);
+      if(!valid(next)){message.textContent='Tidak bisa dihapus: saldo atau pinjaman jadi minus. Hapus penarikan atau pembayaran terkait dulu.';scrollTo(0,0);return;}
+      goal.items=next;save();
+    };
+    const actions=goal.archivedAt?null:el('div',{className:'acts'},
+      btn('Ubah',()=>{S.active=goal.id;editing=item;go('add')},'ghost'),sure('Hapus',remove,'ghost danger'));
+    return historyEntry(goal,item,actions);
+  });
+  return[monthlyHistory(rows),card(h2('📜 Riwayat semua goal'),message,...(entries.length?entries:[p('Belum ada catatan.')]))];
+}};
 function form(g,isNew){const icon=el('select',{},...[...new Set(TPL.map(t=>t[0]).concat(g.icon))].map(x=>el('option',{textContent:x})));icon.value=g.icon;
 const name=el('input',{value:g.name,maxLength:50}),t=el('input',{inputMode:'numeric',value:g.target?g.target.toLocaleString('id-ID'):'',placeholder:'Kosongkan jika tanpa batas'}),d=el('input',{type:'date',value:g.date||''}),st=el('input',{value:(g.stops||[]).join(', '),placeholder:'Contoh: Jakarta, Jogja, Bali'}),n=el('textarea',{value:g.note||'',maxLength:500}),msg=p('');
 t.oninput=()=>{t.value=num(t.value)?num(t.value).toLocaleString('id-ID'):''};

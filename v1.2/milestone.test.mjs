@@ -60,7 +60,7 @@ function createBackend() {
 }
 async function setup(backend = createBackend(), options = {}) {
   let identity = options.identity ?? null;
-  const nodes = Object.fromEntries(['view','status','nav','sync-actions'].map(id=>[id,new Element(id)]));
+  const nodes = Object.fromEntries(['view','status','nav','sync-actions','sync-comparison'].map(id=>[id,new Element(id)]));
   const calls = [];
   const navigations = [];
   const oauthUrl = 'https://jzvuqjulrsufhhziaysw.supabase.co/auth/v1/authorize?provider=google';
@@ -118,7 +118,8 @@ async function setup(backend = createBackend(), options = {}) {
       assert.equal(url,'https://jzvuqjulrsufhhziaysw.supabase.co/auth/v1/settings');
       return {ok:true,json:async()=>({external:{google:options.googleEnabled??true}})};
     },
-    scrollTo(){},alert(message){throw Error(message);},localStorage:{getItem:key=>options.storage?.[key]??null},
+    scrollTo(){},matchMedia:()=>({matches:true}),alert(message){throw Error(message);},
+    localStorage:{getItem:key=>options.storage?.[key]??null},
   });
   script.runInContext(context);
   const run=source=>vm.runInContext(source,context);
@@ -431,4 +432,75 @@ test('simulasi menangani mode saldo tersembunyi, target kosong, dan target seles
   assert.ok(hasText('Isi nominal target di pengaturan goal untuk memakai simulasi.'));
   app.run("S.goals[0].target=500; render()");
   assert.ok(hasText('Target sudah tercapai.'));
+});
+test('target bulanan dapat diambil dari simulasi dan setoran langsung memilih goal',async()=>{
+  const backend=createBackend();
+  backend.rows.set('a',{data:{goals:[goal('lain'),{...goal('utama'),target:10000000}],active:'utama'},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("go('detail')");
+  app.button('Rp3.000.000').onclick();
+  app.button('Pakai sebagai target bulan ini').onclick();
+  await app.run('writing');
+  const month=app.run('today.slice(0,7)');
+  assert.equal(backend.rows.get('a').data.goals[1].monthlyTargets[month],3000000);
+  assert.equal(backend.rows.get('a').data.goals[1].items.length,0);
+  app.button('Catat setoran').onclick();
+  assert.equal(app.field('gs').value,'utama');
+  assert.equal(app.run('mode'),'dep');
+});
+test('penarikan akhir mengarsipkan goal tanpa menghapus transaksi dan goal dapat dipulihkan',async()=>{
+  const backend=createBackend();
+  backend.rows.set('a',{data:{goals:[goal('selesai',[deposit(1000)])]},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("go('detail')");
+  app.button('Tarik tabungan (goal selesai)').onclick();
+  app.field('src').value='Goal selesai / waktunya ditarik';
+  app.field('bk').value='BCA';
+  app.field('amt').value='1000';
+  app.button('Simpan').onclick();
+  await app.run('writing');
+  const archived=backend.rows.get('a').data.goals[0];
+  assert.equal(archived.archivedAt,app.run('today'));
+  assert.deepEqual(archived.items.map(item=>item.a),[1000,-1000]);
+  assert.equal(app.run('activeGoals().length'),0);
+  app.button('🎯 selesai · '+archived.archivedAt).onclick();
+  assert.ok(find(app.nodes.view,node=>node.textContent==='Riwayat goal'));
+  assert.equal(app.button('Catat setoran'),undefined);
+  app.button('Aktifkan kembali').onclick();
+  await app.run('writing');
+  assert.equal(backend.rows.get('a').data.goals[0].archivedAt,undefined);
+  assert.equal(backend.rows.get('a').data.goals[0].items.length,2);
+});
+test('ringkasan bulanan menghitung arus kas semua goal termasuk arsip',async()=>{
+  const backend=createBackend();
+  const older={...deposit(999),d:'2026-11-15'};
+  const withdrawn={...deposit(-200),t:'wd'};
+  backend.rows.set('a',{data:{goals:[{...goal('arsip',[older,deposit(800),withdrawn]),archivedAt:'2026-12-06'}]},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("historyMonth='2026-12';go('history')");
+  const summary=find(app.nodes.view,node=>node.className==='month-summary');
+  assert.deepEqual(summary.children.map(metric=>metric.children[1].textContent),['Rp800','Rp200','+ Rp600']);
+  app.field('history-month').value='2026-11';
+  app.field('history-month').onchange();
+  assert.ok(find(app.nodes.view,node=>node.textContent==='+ Rp999'));
+});
+test('perbandingan konflik menampilkan kedua perubahan tanpa memodifikasi versi cloud',async()=>{
+  const backend=createBackend();
+  backend.rows.set('a',{data:{goals:[goal('contoh',[deposit(10)])]},updated_at:null});
+  const a=await setup(backend,{identity:user('a')});
+  const b=await setup(backend,{identity:user('a')});
+  a.run('S.goals[0].items.push('+JSON.stringify(deposit(200))+');save()');
+  await a.run('writing');
+  b.run('S.goals[0].items.push('+JSON.stringify(deposit(100))+');save()');
+  await b.run('writing');
+  const compare=find(b.nodes['sync-actions'],node=>node.textContent==='Lihat perbedaan');
+  assert.ok(compare);
+  await b.run('showConflictComparison()');
+  const columns=find(b.nodes['sync-comparison'],node=>node.className==='comparison-grid');
+  assert.ok(find(columns.children[0],node=>node.textContent==='+ Rp100'));
+  assert.ok(find(columns.children[1],node=>node.textContent==='+ Rp200'));
+  assert.equal(backend.rows.get('a').data.goals[0].items.length,2);
+  assert.equal(b.run('S.goals[0].items[1].a'),100);
+  await b.run('reloadCloud()');
+  assert.equal(b.nodes['sync-comparison'].children.length,0);
 });
