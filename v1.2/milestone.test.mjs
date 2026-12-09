@@ -23,6 +23,7 @@ class Element {
   querySelectorAll() { return []; }
   reportValidity() { return !this.required || !!this.value && this.value.length >= (this.minLength || 0); }
   focus() {}
+  scrollIntoView() {}
   get value() { return this.inputValue ?? ''; }
   set value(value) { this.inputValue = value; }
 }
@@ -395,7 +396,10 @@ test('email panjang dan tindakan akun dirender di kartu Info akun',async()=>{
   const email=find(app.nodes.view,node=>node.className==='account-email');
   assert.equal(email.textContent,identity.user.email);
   const actions=find(email.parent,node=>node.className==='account-actions');
-  assert.deepEqual(actions.children.map(button=>button.textContent),['Muat versi cloud','Keluar']);
+  assert.deepEqual(actions.children.map(button=>button.textContent),['Keluar']);
+  const sync=find(email.parent,node=>node.textContent==='Sinkronisasi data').parent;
+  assert.equal(sync.tagName,'details');
+  assert.ok(find(sync,node=>node.textContent==='Muat versi cloud'));
 });
 test('simulasi setoran menghitung tanggal dan durasi tanpa menyimpan data',async()=>{
   const backend=createBackend();
@@ -491,6 +495,27 @@ test('ringkasan bulanan menghitung arus kas semua goal termasuk arsip',async()=>
   app.field('history-month').value='2026-11';
   app.field('history-month').onchange();
   assert.ok(find(app.nodes.view,node=>node.textContent==='+ Rp999'));
+  assert.equal(find(app.nodes.view,node=>node.textContent==='↓ Uang keluar'),undefined);
+});
+test('riwayat membatasi transaksi per halaman dan memfilter uang keluar',async()=>{
+  const backend=createBackend();
+  const items=Array.from({length:9},(_,index)=>({...deposit(100+index),d:'2026-12-01'}));
+  items.push({...deposit(-75),t:'wd',d:'2026-12-20'},{...deposit(999),d:'2026-11-01'});
+  backend.rows.set('a',{data:{goals:[goal('Tabungan',items)]},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("historyMonth='2026-12';go('history')");
+  const hasText=label=>find(app.nodes.view,node=>node.textContent===label);
+  assert.ok(hasText('1–8 dari 10 transaksi'));
+  assert.ok(hasText('↓ Uang keluar'));
+  assert.ok(hasText('− Rp75'));
+  app.button('Berikutnya ›').onclick();
+  assert.ok(hasText('9–10 dari 10 transaksi'));
+  assert.equal(hasText('− Rp75'),undefined);
+  app.button('Uang keluar').onclick();
+  assert.ok(hasText('1–1 dari 1 transaksi'));
+  assert.ok(hasText('− Rp75'));
+  assert.equal(hasText('↑ Uang masuk'),undefined);
+  assert.ok(backend.operations.every(operation=>operation.operation==='select'));
 });
 test('perbandingan konflik menampilkan kedua perubahan tanpa memodifikasi versi cloud',async()=>{
   const backend=createBackend();

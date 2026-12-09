@@ -57,6 +57,21 @@ b.max,div.max{display:inline-block;padding:3px 10px;border-radius:20px;backgroun
 .balance-toggle:focus-visible,.account-actions button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .account-email{margin:0 0 6px;font-size:clamp(17px,4vw,22px);font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .profile-name{overflow-wrap:anywhere}
+.account-profile .profile-name{margin:8px 0 2px;font-size:clamp(20px,5vw,26px)}
+.account-profile .account-email{font-weight:400;font-size:14px;color:var(--mute)}
+.account-profile details{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.account-profile details summary,.history-menu summary{cursor:pointer;padding:5px 0}
+.history-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.history-filters button{flex:1 1 90px;min-height:38px;text-align:center}
+.history-filters button[aria-pressed=true]{border-color:var(--acc);background:var(--in);color:var(--acc)}
+.history-entry{padding:8px 10px;margin:6px 0;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.history-entry.outgoing{border-inline-start:3px solid #fa8b9d;background:rgba(250,96,122,.08)}
+.history-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+.history-direction{padding:1px 6px;border-radius:7px;background:var(--in);font-size:11px;font-weight:700}
+.history-pagination{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:12px}
+.history-pagination button{min-height:36px;padding:4px 8px}
+.history-pagination span{text-align:center;font-size:12px}
+#history-start{scroll-margin-top:16px}
 .account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .account-actions button{flex:1 1 132px;min-height:42px;padding:8px 12px;text-align:center}
 .auth-switch{margin:0 0 14px}
@@ -504,7 +519,7 @@ async function loadSession(next,knownRow){
   if(session&&pending&&knownRow===undefined)
     suspendedDrafts.set(session.user.id,{row,pending,inFlight});
   session=next;ready=false;readFailed=false;row=null;pending=null;inFlight=null;writing=null;
-  S=fresh();historyMonth='';view='home';editing=null;draft=null;notice='';mode='dep';
+  S=fresh();historyMonth='';historyDirection='all';historyPage=0;view='home';editing=null;draft=null;notice='';mode='dep';
   syncStatus('',next?'Memuat data akun…':'Masuk untuk mengakses tabungan');
   if(!next){ready=true;render();return;}
   render();
@@ -826,7 +841,8 @@ function savingsPlanCard(goal){
   return card(h2('Rencana setoran'),tabs,grid);
 }
 const historyMonthFormat=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'});
-let historyMonth='';
+let historyMonth='',historyDirection='all',historyPage=0;
+const historyPageSize=8;
 function summarizeMonth(rows,month){
   return rows.reduce((summary,{item})=>{
     if(!item.d.startsWith(month+'-'))return summary;
@@ -837,20 +853,24 @@ function summarizeMonth(rows,month){
   },{inflow:0,outflow:0,count:0});
 }
 function historyEntry(goal,item,actions){
-  return el('div',{className:'hist'},el('b',{textContent:signed(item),className:item.a<0?'neg':''}),
+  const outgoing=item.a<0;
+  return el('div',{className:'history-entry'+(outgoing?' outgoing':'')},
+    el('div',{className:'history-heading'},el('b',{textContent:signed(item),className:outgoing?'danger':''}),
+      el('span',{className:'history-direction'+(outgoing?' danger':''),textContent:outgoing?'↓ Uang keluar':'↑ Uang masuk'})),
     p([TYPES[kind(item)],goal.name,item.d,item.s,S.hide?'':item.b,item.n].filter(Boolean).join(' · ')),actions);
 }
-function monthlyHistory(rows){
+function historyMonths(rows){
   const current=today.slice(0,7);
-  const months=[...new Set([current,...rows.map(({item})=>item.d.slice(0,7)).filter(key=>/^\d{4}-\d{2}$/.test(key)&&Number.isFinite(Date.parse(key+'-01T00:00:00Z')))])].sort().reverse();
-  const selected=months.includes(historyMonth)?historyMonth:current;
-  const select=el('select',{onchange:()=>{historyMonth=select.value;render();}},
+  return [...new Set([current,...rows.map(({item})=>item.d.slice(0,7)).filter(key=>/^\d{4}-\d{2}$/.test(key)&&Number.isFinite(Date.parse(key+'-01T00:00:00Z')))])].sort().reverse();
+}
+function monthlyHistory(rows,months,selected){
+  const select=el('select',{onchange:()=>{historyMonth=select.value;historyPage=0;render();}},
     ...months.map(month=>el('option',{value:month,textContent:historyMonthFormat.format(new Date(month+'-01T00:00:00Z'))})));
   select.value=selected;
   const {inflow,outflow,count}=summarizeMonth(rows,selected);
   const net=inflow-outflow;
   const metric=(label,value)=>el('div',{},p(label),el('b',{textContent:value}));
-  return card(h2('Ringkasan bulanan'),...field('Bulan ringkasan',select,'history-month'),
+  return card(h2('Ringkasan bulanan'),...field('Bulan riwayat dan ringkasan',select,'history-month'),
     count?el('div',{className:'month-summary'},metric('Uang masuk',money(inflow)),metric('Uang keluar',money(outflow)),
       metric('Perubahan saldo',(net<0?'− ':net>0?'+ ':'')+money(Math.abs(net)))):p('Belum ada transaksi di bulan ini.'),
     p('Uang masuk mencakup setoran dan bayar pinjaman. Uang keluar mencakup penarikan dan pinjaman.'));
@@ -941,30 +961,56 @@ account(){
     if(!ready||!name||name===S.userId){message.textContent='Isi User ID yang baru.';return;}
     S.userId=name;S.idChanged=true;save();
   };
-  const profile=card(h2('🪪 User ID'),p(S.userId,'big profile-name'),
-    ...(S.idChanged?[p('User ID sudah pernah diganti, jadi sekarang tetap.')]:
-      [...field('Ganti User ID (hanya bisa satu kali)',id,'uid'),btn('Simpan User ID',updateName),message]),
-    p('Nama panggilan profil; akses data menggunakan akun email.'));
-  const info=card(h2('👤 Info akun'),p(session.user.email||'Pengguna Milestone','account-email'),
-    p(`${S.goals.length} goal · ${transactionCount} transaksi`),
-    el('div',{className:'account-actions'},btn('Muat versi cloud',reloadCloud,'ghost'),btn('Keluar',logout,'ghost')));
-  return[card(h2('🎨 Tema'),el('div',{className:'seg'},...themeButtons)),profile,info,
+  const profileEditor=el('details',{},el('summary',{textContent:'Pengaturan User ID'}),
+    ...(S.idChanged?[p('User ID sudah pernah diganti.')]:
+      [...field('Ganti User ID (hanya bisa satu kali)',id,'uid'),btn('Simpan User ID',updateName,'btn ghost'),message]));
+  const sync=el('details',{},el('summary',{textContent:'Sinkronisasi data'}),
+    p('Muat ulang untuk mengambil catatan terbaru dari akunmu.'),
+    btn('Muat versi cloud',reloadCloud,'btn ghost'));
+  const info=card(h2('👤 Info akun'),p(S.userId,'big profile-name'),
+    p(session.user.email||'Pengguna Milestone','account-email'),
+    p(`${activeGoals().length} goal aktif · ${transactionCount} transaksi`),
+    profileEditor,sync,el('div',{className:'account-actions'},btn('Keluar',logout,'ghost')));
+  info.className+=' account-profile';
+  return[info,card(h2('🎨 Tema'),el('div',{className:'seg'},...themeButtons)),
     ...(!row&&!pending&&!S.goals.length?[migrationCard()]:[])];
 },
 history(){
   const rows=transactionRows(S).sort((a,b)=>b.item.d.localeCompare(a.item.d));
+  const months=historyMonths(rows);
+  const month=months.includes(historyMonth)?historyMonth:today.slice(0,7);
   const message=p(notice,'note');
-  const entries=rows.map(({goal,item})=>{
+  const filters=[['all','Semua'],['in','Uang masuk'],['out','Uang keluar']].map(([direction,label])=>{
+    const button=btn(label,()=>{historyDirection=direction;historyPage=0;render();$('history-'+direction)?.focus();},'ghost');
+    button.id='history-'+direction;
+    button.setAttribute('aria-pressed',String(direction===historyDirection));
+    return button;
+  });
+  const filtered=rows.filter(({item})=>item.d.startsWith(month+'-')&&
+    (historyDirection==='all'||(historyDirection==='out'?item.a<0:item.a>=0)));
+  const pages=Math.max(1,Math.ceil(filtered.length/historyPageSize));
+  historyPage=Math.min(historyPage,pages-1);
+  const first=historyPage*historyPageSize;
+  const entries=filtered.slice(first,first+historyPageSize).map(({goal,item})=>{
     const remove=()=>{
       const next=goal.items.filter(other=>other!==item);
-      if(!valid(next)){message.textContent='Tidak bisa dihapus: saldo atau pinjaman jadi minus. Hapus penarikan atau pembayaran terkait dulu.';scrollTo(0,0);return;}
+      if(!valid(next)){message.textContent='Tidak bisa dihapus: saldo atau pinjaman jadi minus. Hapus penarikan atau pembayaran terkait dulu.';$('history-start')?.scrollIntoView();return;}
       goal.items=next;save();
     };
-    const actions=goal.archivedAt?null:el('div',{className:'acts'},
-      btn('Ubah',()=>{S.active=goal.id;editing=item;go('add')},'ghost'),sure('Hapus',remove,'ghost danger'));
+    const actions=goal.archivedAt?null:el('details',{className:'history-menu'},el('summary',{textContent:'Pilihan transaksi'}),
+      el('div',{className:'acts'},btn('Ubah',()=>{S.active=goal.id;editing=item;go('add')},'ghost'),sure('Hapus',remove,'ghost danger')));
     return historyEntry(goal,item,actions);
   });
-  return[monthlyHistory(rows),card(h2('📜 Riwayat semua goal'),message,...(entries.length?entries:[p('Belum ada catatan.')]))];
+  const heading=h2('📜 Riwayat transaksi');
+  heading.id='history-start';heading.tabIndex=-1;
+  const move=step=>{historyPage+=step;render();$('history-start')?.focus();$('history-start')?.scrollIntoView();};
+  const previous=btn('‹ Sebelumnya',()=>move(-1),'ghost');
+  const next=btn('Berikutnya ›',()=>move(1),'ghost');
+  previous.disabled=historyPage===0;
+  next.disabled=historyPage===pages-1;
+  const range=entries.length?`${first+1}–${first+entries.length} dari ${filtered.length} transaksi`:'Tidak ada transaksi untuk filter ini.';
+  const footer=pages>1?el('div',{className:'history-pagination'},previous,el('span',{textContent:`Halaman ${historyPage+1} dari ${pages}`}),next):null;
+  return[monthlyHistory(rows,months,month),card(heading,el('div',{className:'history-filters'},...filters),p(range),message,...entries,footer)];
 }};
 function form(g,isNew){const icon=el('select',{},...[...new Set(TPL.map(t=>t[0]).concat(g.icon))].map(x=>el('option',{textContent:x})));icon.value=g.icon;
 const name=el('input',{value:g.name,maxLength:50}),t=el('input',{inputMode:'numeric',value:g.target?g.target.toLocaleString('id-ID'):'',placeholder:'Kosongkan jika tanpa batas'}),d=el('input',{type:'date',value:g.date||''}),st=el('input',{value:(g.stops||[]).join(', '),placeholder:'Contoh: Jakarta, Jogja, Bali'}),n=el('textarea',{value:g.note||'',maxLength:500}),msg=p('');
