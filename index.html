@@ -98,6 +98,47 @@ html[data-theme=terang] .sync-info{color:#235981}
 .month-summary div{min-width:0;padding:8px;border-radius:10px;background:var(--in);overflow-wrap:anywhere}
 .monthly-progress{width:100%;accent-color:var(--acc)}
 .auth-google{margin:0 0 10px}
+html[data-layout=auth]{color-scheme:dark;background:#071510}
+html[data-layout=auth] body{background:radial-gradient(ellipse at 15% 0%,#183c2e 0,transparent 55%),#071510}
+html[data-layout=auth] main{max-width:470px;padding:22px 16px 28px}
+html[data-layout=auth] .app-brand,html[data-layout=auth] #status{display:none}
+.auth-screen{display:grid;max-width:100%;border:1px solid #355245;border-radius:26px;overflow:hidden;background:#0e2118;box-shadow:0 24px 65px #0005}
+.auth-intro{position:relative;isolation:isolate;overflow:hidden;padding:19px 20px 18px;background:linear-gradient(145deg,#1c4c37,#112d22 70%);color:#f4fcf7}
+.auth-intro:after{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(ellipse at 90% 18%,#c9b97333,transparent 58%);pointer-events:none}
+.auth-brand{margin:0;color:#f4fcf7;background:none;font:700 clamp(26px,6vw,38px)/1.05 "Segoe UI",sans-serif;letter-spacing:-.045em}
+.auth-intro .auth-tagline{margin:5px 0 0;color:#c6ddd0;font-size:12px}
+.auth-intro-body{display:none}
+.auth-panel{min-width:0;padding:21px 20px 24px;color:#f1f9f3;font-family:"Segoe UI",Verdana,sans-serif}
+.auth-panel h2{margin:0 0 7px;font-size:clamp(22px,5vw,30px);line-height:1.18;letter-spacing:-.035em}
+.auth-panel label{margin:10px 0 5px;color:#dfeee4;font-weight:600}
+.auth-panel input{min-height:44px;background:#102b20;border-color:#36584a;border-radius:10px}
+.auth-panel input::placeholder{color:#95aa9f}
+.auth-panel button{min-height:42px}
+.auth-panel button:focus-visible{outline:2px solid #a7f3c4;outline-offset:2px}
+.auth-panel .auth-switch{gap:4px;margin:15px 0 12px;padding:4px;border-radius:12px;background:#071811}
+.auth-panel .auth-switch button{min-height:38px;background:transparent;border:1px solid transparent;color:#aac4b5}
+.auth-panel .auth-switch button.on{background:#17392b;border-color:#385f4e;color:#e2ffec}
+.auth-panel .auth-google{margin:0;background:#f4f7f5;color:#172f24;border:1px solid #f4f7f5;font-weight:700}
+.auth-divider{display:flex;align-items:center;gap:10px;margin:14px 0 0;color:#a9bfb2;font-size:12px}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;flex:1;background:#365044}
+.auth-panel .auth-submit{background:#67dfa4;color:#10291e;animation:none;border-radius:10px}
+.auth-panel .auth-link{width:auto;padding:5px 0;margin-top:8px;background:transparent;border:0;color:#b7e7cb;text-decoration:underline;text-underline-offset:3px}
+.auth-panel .auth-toggle{min-height:30px;margin-top:3px;padding:3px 0;background:none;border:0;color:#b7e7cb;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.auth-panel .auth-message:empty{display:none}
+.auth-panel .auth-message:not(:empty){margin:9px 0;padding:8px 10px;border-radius:8px;background:#243224;color:#f6d892}
+.auth-panel .auth-help{color:#b8ccbf;margin:6px 0 12px}
+@media(min-width:820px){
+  html[data-layout=auth] main{max-width:910px;padding-top:clamp(28px,8vh,86px)}
+  .auth-screen{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .auth-intro{display:flex;flex-direction:column;justify-content:space-between;gap:42px;padding:36px}
+  .auth-intro-body{display:block}
+  .auth-intro-title{max-width:10ch;margin:0 0 25px;font:700 clamp(30px,4vw,43px)/1.04 "Segoe UI",sans-serif;letter-spacing:-.045em}
+  .auth-example{max-width:300px;padding:16px;border:1px solid #b6dfbf50;border-radius:16px;background:#102f23}
+  .auth-example strong{display:block;margin:4px 0;font-size:20px}
+  .auth-example .m{color:#bfd5c6}
+  .auth-panel{padding:34px 36px}
+}
+@media(max-width:360px){.auth-panel,.auth-intro{padding-inline:15px}}
 .deposit-primary.btn:not(.ghost){background-image:none;background:var(--acc);animation:none}
 .planning-switch{margin:0 0 12px}
 .planning-switch button{min-height:40px}
@@ -115,7 +156,7 @@ html[data-theme=terang] .sync-info{color:#235981}
   .planning-simulation{border-left:1px solid var(--line);padding-left:20px}
 }
 .archive-entry{width:100%;margin-top:8px;padding:9px;text-align:left;overflow-wrap:anywhere}
-</style></head><body><main><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="sync-comparison" class="c conflict-panel" aria-live="polite"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
+</style></head><body><main><header class="app-brand"><div class="m">✨ Sedikit demi sedikit, jadi nyata</div><h1>Milestone</h1><div class="m">Savings goals, tracked simply.</div></header><div class="m" id="status" role="status">Memuat catatan…</div><div id="sync-actions" aria-label="Tindakan penyimpanan"></div><div id="sync-comparison" class="c conflict-panel" aria-live="polite"></div><div id="view"></div><footer class="m" style="text-align:center;margin-top:32px;font-size:10px;opacity:.7">© 2026 SIDAPS</footer></main><nav id="nav" aria-label="Menu"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const $=i=>document.getElementById(i),num=s=>Number(String(s).replace(/\D/g,'')),rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
@@ -194,6 +235,17 @@ function changeAuthMode(mode){
   authMode=mode;authMessage='';authError=false;render();
   $('auth-email')?.focus();
 }
+function authIntro(){
+  const exampleProgress=el('i');
+  exampleProgress.style.width='70%';
+  const example=el('div',{className:'auth-example'},p('Contoh goal'),el('strong',{textContent:'Dana darurat'}),
+    p('Rp3.500.000 dari Rp5.000.000'),
+    el('div',{className:'bar',ariaHidden:'true'},exampleProgress));
+  return el('aside',{className:'auth-intro'},
+    el('div',{},el('h1',{className:'auth-brand',textContent:'Milestone'}),
+      p('Savings goals, tracked simply.','auth-tagline')),
+    el('div',{className:'auth-intro-body'},p('Sedikit demi sedikit, jadi nyata.','auth-intro-title'),example));
+}
 function welcome(){
   if(!ready)return[card(p('Memuat akun…'))];
   if(!client)return[card(h2('Milestone'),p(authMessage,'note'))];
@@ -208,7 +260,7 @@ function welcome(){
     required:true,minLength:newPassword?8:0});
   const passwordHint=el('div',{id:'password-hint',className:'m',textContent:'Minimal 8 karakter.'});
   if(newPassword)password.setAttribute('aria-describedby',passwordHint.id);
-  const message=el('div',{className:'note',textContent:authMessage});
+  const message=el('div',{className:'auth-message',textContent:authMessage});
   message.setAttribute('role',authError?'alert':'status');
   const syncEmail=()=>{authEmail=email.value;if(resend)resend.hidden=!(canResend&&email.value.trim());};
   email.oninput=syncEmail;
@@ -217,10 +269,10 @@ function welcome(){
     const show=password.type==='password';password.type=show?'text':'password';
     toggle.textContent=show?'Sembunyikan password':'Tampilkan password';
     toggle.setAttribute('aria-pressed',String(show));
-  },'ghost');
+  },'ghost auth-toggle');
   toggle.setAttribute('aria-controls','auth-password');
   toggle.setAttribute('aria-pressed','false');
-  const submit=btn(recovery?'Simpan password baru':authMode==='signup'?'Buat akun':authMode==='reset'?'Kirim email reset':'Masuk');
+  const submit=btn(recovery?'Simpan password baru':authMode==='signup'?'Buat akun':authMode==='reset'?'Kirim email reset':'Masuk',undefined,'btn auth-submit');
   submit.type='submit';
   const resend=needsEmail&&authMode==='login'?btn('Kirim ulang email verifikasi',()=>run('resend'),'btn ghost'):null;
   const google=choosingAccount?btn('Masuk dengan Google',()=>run('google'),'btn ghost auth-google'):null;
@@ -233,9 +285,9 @@ function welcome(){
     return button;
   }):[];
   const secondary=needsEmail&&authMode!=='signup'?btn(authMode==='login'?'Lupa password':'Kembali ke login',
-    ()=>changeAuthMode(authMode==='login'?'reset':'login'),'btn ghost'):null;
+    ()=>changeAuthMode(authMode==='login'?'reset':'login'),'btn ghost auth-link'):null;
   const controls=[email,password,toggle,submit,...modeButtons,...[google,resend,secondary].filter(Boolean)];
-  const form=el('form',{},google,message,...(needsEmail?field('Email',email,'auth-email'):[]),
+  const form=el('form',{},google,google?p('atau gunakan email','auth-divider'):null,message,...(needsEmail?field('Email',email,'auth-email'):[]),
     ...(needsPassword?[...field(newPassword?'Buat password':'Password',password,'auth-password'),
       el('div',{className:'auth-password-tools'},toggle,newPassword?passwordHint:null)]:[]),
     submit,resend,secondary);
@@ -305,8 +357,9 @@ function welcome(){
   }
   const hint=authMode==='signup'?'Gunakan email yang bisa kamu buka. Setelah membuat akun, buka tautan konfirmasi dari kotak masuk.':
     authMode==='reset'?'Gunakan email akun Milestone untuk menerima tautan reset.':'';
-  return[card(h2(recovery?'Buat password baru':authMode==='signup'?'Buat akun Milestone':authMode==='reset'?'Lupa password':'Selamat datang kembali'),
-    choosingAccount?el('div',{className:'seg auth-switch'},...modeButtons):null,!recovery&&hint?p(hint,'m auth-help'):null,form)];
+  return[el('div',{className:'auth-screen'},authIntro(),el('section',{className:'auth-panel'},
+    h2(recovery?'Buat password baru':authMode==='signup'?'Buat akun Milestone':authMode==='reset'?'Lupa password':'Selamat datang kembali'),
+    choosingAccount?el('div',{className:'seg auth-switch'},...modeButtons):null,!recovery&&hint?p(hint,'m auth-help'):null,form))];
 }
 
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -1020,7 +1073,7 @@ t.oninput=()=>{t.value=num(t.value)?num(t.value).toLocaleString('id-ID'):''};
 return card(h2(isNew?'Goal baru':'Ubah goal'),...field('Nama goal',name,'fn'),...field('Target (Rp)',t,'ft'),...field('Tanggal target (boleh kosong)',d,'fd'),...(['🏡','🕋','✈️'].includes(g.icon)||(g.stops||[]).length?field('Tujuan perjalanan, pisahkan dengan koma (boleh kosong)',st,'fs'):[]),...field('Alasanku (boleh kosong)',n,'fa'),
 btn('Simpan goal',()=>{if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!name.value.trim()){msg.textContent='Isi nama goal dulu.';return}const v={icon:icon.value,name:name.value.trim(),target:num(t.value),date:d.value,note:n.value.trim(),stops:st.value.split(',').map(x=>x.trim()).filter(Boolean)};if(isNew){const id=uid();S.goals.push({id,items:[],...v});S.active=id}else Object.assign(g,v);view='detail';save();scrollTo(0,0)}),btn('Batal',()=>go(isNew?'home':'detail'),'btn ghost'),msg)}
 const NAV=[['home','🏠','Goals'],['add','➕','Catat'],['history','📜','Riwayat'],['new','🎯','Goal baru'],['account','👤','Akun']];
-function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;document.documentElement.dataset.layout=!gate&&view==='detail'?'goal':'';$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
+function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;document.documentElement.dataset.layout=gate&&ready&&client&&!readFailed?'auth':!gate&&view==='detail'?'goal':'';$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
 void initializeAuth();
 render();
 window.addEventListener('beforeunload',event=>{

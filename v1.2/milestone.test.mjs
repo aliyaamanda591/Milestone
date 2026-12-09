@@ -209,6 +209,9 @@ test('Google siap diarahkan tanpa email/password dan klik ganda memakai satu per
   const app=await setup();
   const button=app.button('Masuk dengan Google');
   assert.equal(button.parent.children[0],button);
+  const screen=find(app.nodes.view,node=>node.className==='auth-screen');
+  assert.ok(find(screen,node=>node.className==='auth-intro'));
+  assert.ok(find(screen,node=>node.className==='auth-panel'));
   button.onclick();
   button.onclick();
   await delay();
