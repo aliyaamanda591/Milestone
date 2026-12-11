@@ -105,12 +105,16 @@ html[data-theme=terang] .sync-info{color:#235981}
 .goal-motion-control input{width:auto;margin:0;accent-color:var(--acc)}
 .goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none}
 .goal-motion-icon{position:absolute;left:var(--x);top:var(--y);font-size:clamp(39px,9vw,60px);line-height:1;opacity:.64;filter:blur(.2px);animation:goal-icon-drift 9s ease-in-out var(--delay) infinite}
-.goal-motion-icon:nth-child(1){--x:15%;--y:31px;--delay:-2s}
-.goal-motion-icon:nth-child(2){--x:80%;--y:33px;--delay:-6s}
-.goal-motion-icon:nth-child(3){--x:calc(100% - 13px);--y:40%;--delay:-3s}
-.goal-motion-icon:nth-child(4){--x:13px;--y:61%;--delay:-7s}
-.goal-motion-icon:nth-child(5){--x:30%;--y:calc(100% - 31px);--delay:-4s}
-.goal-motion-icon:nth-child(6){--x:78%;--y:calc(100% - 31px);--delay:-8s}
+.goal-motion-icon:nth-child(1){--x:12%;--y:31px;--delay:-2s}
+.goal-motion-icon:nth-child(2){--x:37%;--y:33px;--delay:-6s}
+.goal-motion-icon:nth-child(3){--x:62%;--y:31px;--delay:-3s}
+.goal-motion-icon:nth-child(4){--x:86%;--y:33px;--delay:-7s}
+.goal-motion-icon:nth-child(5){--x:12%;--y:calc(100% - 31px);--delay:-4s}
+.goal-motion-icon:nth-child(6){--x:37%;--y:calc(100% - 31px);--delay:-8s}
+.goal-motion-icon:nth-child(7){--x:62%;--y:calc(100% - 31px);--delay:-1s}
+.goal-motion-icon:nth-child(8){--x:86%;--y:calc(100% - 31px);--delay:-5s}
+.goal-motion-icon:nth-child(9){--x:calc(100% - 13px);--y:40%;--delay:-3s}
+.goal-motion-icon:nth-child(10){--x:13px;--y:61%;--delay:-7s}
 .goal-picker .grid button{background:var(--in)}
 .goal-picker-stage:has(.goal-motion-control input:checked) .goal-motion-icon{animation-play-state:paused}
 @keyframes goal-icon-drift{0%,100%{transform:translate(-65%,-56%) rotate(-12deg)}50%{transform:translate(-26%,-33%) rotate(12deg)}}
@@ -975,7 +979,7 @@ if(!goals.length)return[...out,card(h2('Belum ada goal aktif'),p('Mulai dari sat
 out.push(btn('Buat goal',()=>{draft=null;go('new')}),el('details',{className:'c'},el('summary',{textContent:'Panduan'}),...[...guide.children].slice(1)));return out},
 new(){
   if(draft)return[form(draft,true)];
-  const motionGoals=['Liburan','Mobil','Emas','Rumah','Pendidikan','Modal usaha'];
+  const motionGoals=['Liburan','Mobil','Motor','Handphone','Emas','Rumah','Umrah','Pendidikan','Menikah','Modal usaha'];
   const background=el('div',{className:'goal-motion',ariaHidden:'true'},...TPL
     .filter(([,name])=>motionGoals.includes(name))
     .map(([icon])=>el('span',{className:'goal-motion-icon',textContent:icon})));
