@@ -553,6 +553,33 @@ test('perbandingan konflik menampilkan kedua perubahan tanpa memodifikasi versi 
   assert.equal(b.nodes['sync-comparison'].children.length,0);
 });
 
+test('koreksi saldo mengubah nominal transaksi pada goal yang dipilih',async()=>{
+  const backend=createBackend();
+  const wrong={...deposit(300),d:'2025-02-01',n:'Setoran lama'};
+  const other=deposit(100);
+  backend.rows.set('a',{data:{goals:[goal('dana',[wrong,other]),goal('liburan',[deposit(700)])]},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("go('detail')");
+  app.button('Koreksi saldo').onclick();
+  assert.equal(app.button('Ubah nominal').parent.className,'history-entry');
+  assert.ok(find(app.nodes.view,node=>node.textContent==='1–2 dari 2 transaksi'));
+  const open=()=>find(app.nodes.view,node=>node.className==='history-entry'&&
+    find(node,child=>child.textContent?.includes('Setoran lama')));
+  find(open(),node=>node.textContent==='Ubah nominal').onclick();
+  assert.equal(app.field('amt').value,'300');
+  app.button('Batal').onclick();
+  assert.ok(backend.operations.every(operation=>operation.operation==='select'));
+  find(open(),node=>node.textContent==='Ubah nominal').onclick();
+  app.field('amt').value='500';
+  app.button('Simpan').onclick();
+  await app.run('writing');
+  const [updated,untouched]=backend.rows.get('a').data.goals;
+  assert.equal(updated.target,1000);
+  assert.deepEqual(updated.items,[{...wrong,a:500},other]);
+  assert.deepEqual(untouched.items,[deposit(700)]);
+  assert.ok(find(app.nodes.view,node=>node.className==='big'&&node.textContent==='Rp600'));
+});
+
 test('ubah target langsung dari detail tanpa mengubah saldo atau riwayat',async()=>{
   const backend=createBackend();
   const items=[deposit(500)];
@@ -560,7 +587,7 @@ test('ubah target langsung dari detail tanpa mengubah saldo atau riwayat',async(
   backend.rows.set('a',{data:{goals:[original]},updated_at:null});
   const app=await setup(backend,{identity:user('a')});
   app.run("go('detail')");
-  const edit=app.button('Ubah goal');
+  const edit=app.button('Ubah target goal');
   assert.equal(edit.parent,app.button('Arsipkan goal').parent);
   edit.onclick();
   assert.equal(app.field('ft').value,'100.000');
@@ -568,7 +595,7 @@ test('ubah target langsung dari detail tanpa mengubah saldo atau riwayat',async(
   app.button('Batal').onclick();
   assert.ok(backend.operations.every(operation=>operation.operation==='select'));
 
-  app.button('Ubah goal').onclick();
+  app.button('Ubah target goal').onclick();
   assert.equal(app.field('ft').value,'100.000');
   app.field('ft').value='250000';
   app.field('ft').oninput();

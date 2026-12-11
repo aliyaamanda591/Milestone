@@ -84,6 +84,8 @@ b.max,div.max{display:inline-block;padding:3px 10px;border-radius:20px;backgroun
 .simulation-result{margin-top:14px;padding:12px;border-radius:12px;background:var(--in);overflow-wrap:anywhere}
 .simulation-result strong{display:block;font-size:16px;color:var(--hl)}
 .goal-tabs{margin-top:14px}
+.goal-balance{flex-wrap:wrap;justify-content:flex-start}
+.goal-balance button{min-height:36px;font-size:12px}
 .goal-menu{margin-top:12px}
 .goal-menu summary{padding:8px 0}
 .danger{color:#FDA4AF}
@@ -794,7 +796,7 @@ const kind=x=>x.t||'dep',debt=items=>-items.reduce((s,x)=>s+(['loan','pay'].incl
 const bankSum=items=>items.reduce((m,x)=>{const k=x.b||'Belum dipilih';m[k]=(m[k]||0)+x.a;return m},{});
 const valid=items=>items.reduce((s,x)=>s+x.a,0)>=0&&debt(items)>=0&&Object.values(bankSum(items)).every(v=>v>=0);
 const signed=x=>(x.a<0?'− ':'+ ')+money(Math.abs(x.a));
-let editing=null,mode='dep',notice='';
+let editing=null,editReturn='history',mode='dep',notice='';
 const monthKey=(y,m)=>{const d=new Date(y,m,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
 const monthName=k=>new Date(+k.slice(0,4),+k.slice(5)-1,1).toLocaleDateString('id-ID',{month:'short'});
 function activity(g){const has=new Set(g.items.filter(x=>kind(x)==='dep').map(x=>x.d.slice(0,7))),y=+today.slice(0,4),m=+today.slice(5,7)-1;
@@ -1020,7 +1022,8 @@ archive(){
 },
 detail(){const g=cur();if(!g)return views.home();const ring=el('div',{className:'ring'},el('div',{},el('span',{className:'ico',textContent:g.icon}),el('b',{textContent:progressLabel(g)}),p('terkumpul')));ring.style.background=`conic-gradient(var(--acc),var(--gold) ${g.target?pct(g):100}%,var(--soft) 0)`;
 const owe=debt(g.items);
-const details=[...(notice?[p(notice,'note')]:[]),h2(g.icon+' '+g.name),ring,p(money(total(g)),'big'),
+const details=[...(notice?[p(notice,'note')]:[]),h2(g.icon+' '+g.name),ring,el('div',{className:'row goal-balance'},p(money(total(g)),'big'),
+  !g.archivedAt&&g.items.length?btn('Koreksi saldo',()=>{historyDirection='all';historyPage=0;go('correction');},'ghost'):null),
   g.target?p('dari '+money(g.target)):null,stats(g),g.achievedAt?p('Target tercapai pada '+g.achievedAt):null,
   owe>0?p('Pinjaman belum dikembalikan: '+money(owe),'note'):null];
 if(g.archivedAt){
@@ -1031,7 +1034,7 @@ if(g.archivedAt){
     btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'));
   if(full(g)||g.closing)menu.append(btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')},'btn ghost'));
   details.push(btn('＋ Catat setoran',()=>startDeposit(g),'btn deposit-primary'),
-    btn('Ubah goal',()=>go('edit'),'btn ghost'),
+    btn('Ubah target goal',()=>go('edit'),'btn ghost'),
     btn('Arsipkan goal',()=>archiveGoal(g),'btn ghost'),menu);
 }
 const out=[card(...details)];
@@ -1068,7 +1071,7 @@ const hit=[100,75,50,25].find(m=>before<m&&pct(g)>=m);editing=null;mode='dep';no
 a.onkeydown=e=>{if(e.key==='Enter')send()};
 return[card(h2(old?'Ubah catatan':type==='dep'?'Catat setoran':'Catat transaksi'),old?p(TYPES[type],''):tabs,...field('Untuk goal',gs,'gs'),...field('Jumlah (Rp)',a,'amt'),...(type==='wd'&&ending(g)?[btn('Isi semua saldo dari tempat yang dipilih',()=>{const v=have[b.value]||0;a.value=v?v.toLocaleString('id-ID'):''},'ghost')]:[]),...field(out?'Alasan':'Sumber',s,'src'),...field(out?'Diambil dari':'Disimpan di',b,'bk'),...field('Tanggal',d,'dt'),...field('Catatan (boleh kosong)',note,'nt'),
 ...(type==='wd'&&ending(g)?[p('Jika alasan “Goal selesai” dipilih dan semua saldo ditarik, goal masuk arsip dan riwayatnya tetap tersedia.','note')]:[]),...(out?[p(type==='loan'?'Pinjam: nanti dikembalikan lewat “Bayar pinjaman”.':'Tarik: uang dipakai dan tidak perlu dikembalikan.'),p('Saldo goal ini: '+money(total(g)))]:type==='pay'?[p('Sisa pinjaman: '+money(debt(g.items)))]:[]),
-btn('Simpan',send),...(old?[btn('Batal',()=>{editing=null;go('history')},'btn ghost')]:[]),msg)]},
+btn('Simpan',send),...(old?[btn('Batal',()=>{editing=null;go(editReturn)},'btn ghost')]:[]),msg)]},
 account(){
   const transactionCount=S.goals.reduce((sum,goal)=>sum+goal.items.length,0);
   const id=idField(), message=p('');
@@ -1095,9 +1098,13 @@ account(){
   return[info,card(h2('🎨 Tema'),el('div',{className:'seg'},...themeButtons)),
     ...(!row&&!pending&&!S.goals.length?[migrationCard()]:[])];
 },
-history(){
-  const rows=transactionRows(S).sort((a,b)=>b.item.d.localeCompare(a.item.d));
-  const months=historyMonths(rows);
+correction(){
+  const goal=cur();
+  return goal&&!goal.archivedAt?views.history(goal):views.home();
+},
+history(scope){
+  const rows=(scope?transactionRows({goals:[scope]}).reverse():transactionRows(S)).sort((a,b)=>b.item.d.localeCompare(a.item.d));
+  const months=scope?[]:historyMonths(rows);
   const month=months.includes(historyMonth)?historyMonth:today.slice(0,7);
   const message=p(notice,'note');
   const filters=[['all','Semua'],['in','Uang masuk'],['out','Uang keluar']].map(([direction,label])=>{
@@ -1106,7 +1113,7 @@ history(){
     button.setAttribute('aria-pressed',String(direction===historyDirection));
     return button;
   });
-  const filtered=rows.filter(({item})=>item.d.startsWith(month+'-')&&
+  const filtered=rows.filter(({item})=>(scope||item.d.startsWith(month+'-'))&&
     (historyDirection==='all'||(historyDirection==='out'?item.a<0:item.a>=0)));
   const pages=Math.max(1,Math.ceil(filtered.length/historyPageSize));
   historyPage=Math.min(historyPage,pages-1);
@@ -1117,11 +1124,13 @@ history(){
       if(!valid(next)){message.textContent='Tidak bisa dihapus: saldo atau pinjaman jadi minus. Hapus penarikan atau pembayaran terkait dulu.';$('history-start')?.scrollIntoView();return;}
       goal.items=next;save();
     };
-    const actions=goal.archivedAt?null:el('details',{className:'history-menu'},el('summary',{textContent:'Pilihan transaksi'}),
-      el('div',{className:'acts'},btn('Ubah',()=>{S.active=goal.id;editing=item;go('add')},'ghost'),sure('Hapus',remove,'ghost danger')));
+    const change=()=>{S.active=goal.id;editing=item;editReturn=scope?'correction':'history';go('add');};
+    const actions=scope?btn('Ubah nominal',change,'ghost'):goal.archivedAt?null:el('details',{className:'history-menu'},el('summary',{textContent:'Pilihan transaksi'}),
+      el('div',{className:'acts'},btn('Ubah',change,'ghost'),sure('Hapus',remove,'ghost danger')));
     return historyEntry(goal,item,actions);
   });
   const heading=h2('📜 Riwayat transaksi');
+  if(scope)heading.textContent='Koreksi saldo';
   heading.id='history-start';heading.tabIndex=-1;
   const move=step=>{historyPage+=step;render();$('history-start')?.focus();$('history-start')?.scrollIntoView();};
   const previous=btn('‹ Sebelumnya',()=>move(-1),'ghost');
@@ -1130,7 +1139,10 @@ history(){
   next.disabled=historyPage===pages-1;
   const range=entries.length?`${first+1}–${first+entries.length} dari ${filtered.length} transaksi`:'Tidak ada transaksi untuk filter ini.';
   const footer=pages>1?el('div',{className:'history-pagination'},previous,el('span',{textContent:`Halaman ${historyPage+1} dari ${pages}`}),next):null;
-  return[monthlyHistory(rows,months,month),card(heading,el('div',{className:'history-filters'},...filters),p(range),message,...entries,footer)];
+  const list=card(heading,scope?p('Pilih transaksi yang salah catat di '+scope.name+'.'):null,
+    el('div',{className:'history-filters'},...filters),p(range),message,...entries,footer,
+    scope?btn('Kembali ke detail goal',()=>go('detail'),'btn ghost'):null);
+  return scope?[list]:[monthlyHistory(rows,months,month),list];
 }};
 function form(g,isNew){const icon=el('select',{},...[...new Set(TPL.map(t=>t[0]).concat(g.icon))].map(x=>el('option',{textContent:x})));icon.value=g.icon;
 const name=el('input',{value:g.name,maxLength:50}),t=el('input',{inputMode:'numeric',value:g.target?g.target.toLocaleString('id-ID'):'',placeholder:'Kosongkan jika tanpa batas'}),d=el('input',{type:'date',value:g.date||''}),st=el('input',{value:(g.stops||[]).join(', '),placeholder:'Contoh: Jakarta, Jogja, Bali'}),n=el('textarea',{value:g.note||'',maxLength:500}),msg=p('');
