@@ -577,11 +577,22 @@ test('latar animasi hanya muncul pada pemilih Goal baru dan tidak mengganggu pil
   assert.equal(backdrop(),undefined);
   app.run("go('new')");
   assert.equal(backdrop().ariaHidden,'true');
-  assert.equal(new Set(backdrop().children.map(icon=>icon.textContent)).size,10);
+  assert.deepEqual(backdrop().children.map(row=>row.children.length),[5,5]);
+  assert.equal(new Set(backdrop().children.flatMap(row=>row.children.map(icon=>icon.textContent))).size,10);
   assert.ok(find(app.nodes.view,node=>node.className==='goal-motion-control'));
   const grid=find(app.nodes.view,node=>node.className==='grid');
   const option=find(grid,node=>node.tagName==='button'&&node.children.includes('Mobil'));
   option.onclick();
   assert.equal(app.run('draft.name'),'Mobil');
   assert.equal(backdrop(),undefined);
+});
+
+test('tautan langsung Goal baru membuka pemilih setelah sesi siap',async()=>{
+  const url='https://milestone-seven-sage.vercel.app/?view=new';
+  const app=await setup(undefined,{identity:user('a'),url});
+  assert.equal(app.run('view'),'new');
+  assert.ok(find(app.nodes.view,node=>node.textContent==='Mau nabung untuk apa?'));
+  const guest=await setup(undefined,{url});
+  assert.ok(guest.button('Masuk dengan Google'));
+  assert.equal(find(guest.nodes.view,node=>node.className==='goal-motion'),undefined);
 });
