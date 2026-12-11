@@ -97,16 +97,26 @@ html[data-theme=terang] .sync-info{color:#235981}
 .month-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
 .month-summary div{min-width:0;padding:8px;border-radius:10px;background:var(--in);overflow-wrap:anywhere}
 .monthly-progress{width:100%;accent-color:var(--acc)}
-.goal-picker-stage{position:relative;isolation:isolate;padding:42px 0 60px}
-.goal-picker{position:relative;margin:8px 0 0}
+html[data-layout=goal-picker] main{max-width:650px}
+.goal-picker-stage{--goal-edge:clamp(18px,6vw,52px);position:relative;isolation:isolate;padding:46px var(--goal-edge) 52px}
+.goal-picker{position:relative;margin:0}
 .goal-picker-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-bottom:10px}
 .goal-picker-heading h2{margin:0}
 .goal-motion-control{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--mute);font-size:12px}
 .goal-motion-control input{width:auto;margin:0;accent-color:var(--acc)}
-.goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none;display:flex;flex-direction:column;justify-content:space-between;padding:4px 8px}
-.goal-motion-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:center;justify-items:center;height:45px}
-.goal-motion-icon{position:relative;display:grid;place-items:center;font-size:clamp(19px,5.5vw,31px);line-height:1;opacity:.78;filter:saturate(.72);animation:goal-icon-drift 5.8s ease-in-out infinite}
-.goal-motion-row:last-child{transform:translateY(-2px)}
+.goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none;display:grid;grid-template-columns:var(--goal-edge) minmax(0,1fr) var(--goal-edge);grid-template-rows:46px 1fr 52px;grid-template-areas:"top top top" "left . right" "bottom bottom bottom"}
+.goal-motion-side{display:grid;align-items:center;justify-items:center}
+.goal-motion-top{grid-area:top}
+.goal-motion-right{grid-area:right}
+.goal-motion-bottom{grid-area:bottom}
+.goal-motion-left{grid-area:left}
+.goal-motion-top,.goal-motion-bottom{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.goal-motion-left,.goal-motion-right{grid-auto-rows:minmax(0,1fr)}
+.goal-motion-icon{position:relative;display:grid;place-items:center;font-size:clamp(21px,5.5vw,32px);line-height:1;opacity:.78;filter:saturate(.72);animation:goal-icon-drift 5.8s ease-in-out infinite}
+.goal-motion-left .goal-motion-icon,.goal-motion-right .goal-motion-icon{font-size:clamp(15px,4.7vw,30px)}
+.goal-picker .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.goal-picker .grid button{overflow-wrap:anywhere}
+@media(max-width:400px){.goal-picker{padding-inline:11px}.goal-picker .grid{gap:5px}}
 .goal-picker .grid button{background:var(--in)}
 .goal-picker-stage:has(.goal-motion-control input:checked) .goal-motion-icon{animation-play-state:paused}
 @keyframes goal-icon-drift{0%,100%{transform:translateY(3px)}50%{transform:translateY(-5px)}}
@@ -977,16 +987,20 @@ new(){
     const j=Math.floor(Math.random()*(i+1));
     [symbols[i],symbols[j]]=[symbols[j],symbols[i]];
   }
-  const icons=symbols.map(icon=>{
-    const symbol=el('span',{className:'goal-motion-icon',textContent:icon});
-    symbol.style.top=Math.round((Math.random()-.5)*10)+'px';
-    symbol.style.animationDelay=(-Math.random()*5.8).toFixed(2)+'s';
-    return symbol;
-  });
-  const middle=Math.ceil(icons.length/2);
+  const sides=['top','right','bottom','left'];
+  const perSide=Math.ceil(symbols.length/sides.length);
   const background=el('div',{className:'goal-motion',ariaHidden:'true'},
-    el('div',{className:'goal-motion-row'},...icons.slice(0,middle)),
-    el('div',{className:'goal-motion-row'},...icons.slice(middle)));
+    ...sides.map((side,index)=>{
+      const vertical=side==='left'||side==='right';
+      const icons=symbols.slice(index*perSide,(index+1)*perSide).map(icon=>{
+        const symbol=el('span',{className:'goal-motion-icon',textContent:icon});
+        symbol.style.left=Math.round((Math.random()-.5)*(vertical?4:20))+'px';
+        symbol.style.top=Math.round((Math.random()-.5)*(vertical?28:12))+'px';
+        symbol.style.animationDelay=(-Math.random()*5.8).toFixed(2)+'s';
+        return symbol;
+      });
+      return el('div',{className:'goal-motion-side goal-motion-'+side},...icons);
+    }));
   const pause=el('label',{className:'goal-motion-control'},el('input',{type:'checkbox'}),'Jeda animasi');
   const heading=el('div',{className:'goal-picker-heading'},h2('Mau nabung untuk apa?'),pause);
   const grid=el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{
@@ -1121,7 +1135,7 @@ t.oninput=()=>{t.value=num(t.value)?num(t.value).toLocaleString('id-ID'):''};
 return card(h2(isNew?'Goal baru':'Ubah goal'),...field('Nama goal',name,'fn'),...field('Target (Rp)',t,'ft'),...field('Tanggal target (boleh kosong)',d,'fd'),...(['🏡','🕋','✈️'].includes(g.icon)||(g.stops||[]).length?field('Tujuan perjalanan, pisahkan dengan koma (boleh kosong)',st,'fs'):[]),...field('Alasanku (boleh kosong)',n,'fa'),
 btn('Simpan goal',()=>{if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!name.value.trim()){msg.textContent='Isi nama goal dulu.';return}const v={icon:icon.value,name:name.value.trim(),target:num(t.value),date:d.value,note:n.value.trim(),stops:st.value.split(',').map(x=>x.trim()).filter(Boolean)};if(isNew){const id=uid();S.goals.push({id,items:[],...v});S.active=id}else Object.assign(g,v);view='detail';save();scrollTo(0,0)}),btn('Batal',()=>go(isNew?'home':'detail'),'btn ghost'),msg)}
 const NAV=[['home','🏠','Goals'],['add','➕','Catat'],['history','📜','Riwayat'],['new','🎯','Goal baru'],['account','👤','Akun']];
-function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;document.documentElement.dataset.layout=gate&&ready&&client&&!readFailed?'auth':!gate&&view==='detail'?'goal':'';$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
+function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;document.documentElement.dataset.layout=gate&&ready&&client&&!readFailed?'auth':!gate&&view==='detail'?'goal':!gate&&view==='new'&&!draft?'goal-picker':'';$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
 void initializeAuth();
 render();
 window.addEventListener('beforeunload',event=>{
