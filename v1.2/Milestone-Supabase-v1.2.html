@@ -104,14 +104,9 @@ html[data-theme=terang] .sync-info{color:#235981}
 .goal-motion-control{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--mute);font-size:12px}
 .goal-motion-control input{width:auto;margin:0;accent-color:var(--acc)}
 .goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none;display:flex;flex-direction:column;justify-content:space-between;padding:4px 8px}
-.goal-motion-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center;height:45px}
-.goal-motion-icon{display:grid;place-items:center;font-size:clamp(24px,6vw,35px);line-height:1;opacity:.78;filter:saturate(.72);animation:goal-icon-drift 5.8s ease-in-out var(--phase,0s) infinite}
-.goal-motion-icon:nth-child(2){--phase:-1.4s}
-.goal-motion-icon:nth-child(3){--phase:-2.6s}
-.goal-motion-icon:nth-child(4){--phase:-.8s}
-.goal-motion-icon:nth-child(5){--phase:-3.6s}
+.goal-motion-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:center;justify-items:center;height:45px}
+.goal-motion-icon{position:relative;display:grid;place-items:center;font-size:clamp(19px,5.5vw,31px);line-height:1;opacity:.78;filter:saturate(.72);animation:goal-icon-drift 5.8s ease-in-out infinite}
 .goal-motion-row:last-child{transform:translateY(-2px)}
-.goal-motion-row:last-child .goal-motion-icon{animation-direction:reverse}
 .goal-picker .grid button{background:var(--in)}
 .goal-picker-stage:has(.goal-motion-control input:checked) .goal-motion-icon{animation-play-state:paused}
 @keyframes goal-icon-drift{0%,100%{transform:translateY(3px)}50%{transform:translateY(-5px)}}
@@ -977,12 +972,21 @@ if(!goals.length)return[...out,card(h2('Belum ada goal aktif'),p('Mulai dari sat
 out.push(btn('Buat goal',()=>{draft=null;go('new')}),el('details',{className:'c'},el('summary',{textContent:'Panduan'}),...[...guide.children].slice(1)));return out},
 new(){
   if(draft)return[form(draft,true)];
-  const motionGoals=['Liburan','Mobil','Motor','Handphone','Emas','Rumah','Umrah','Pendidikan','Menikah','Modal usaha'];
-  const icons=TPL.filter(([,name])=>motionGoals.includes(name))
-    .map(([icon])=>el('span',{className:'goal-motion-icon',textContent:icon}));
+  const symbols=TPL.map(([icon])=>icon);
+  for(let i=symbols.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [symbols[i],symbols[j]]=[symbols[j],symbols[i]];
+  }
+  const icons=symbols.map(icon=>{
+    const symbol=el('span',{className:'goal-motion-icon',textContent:icon});
+    symbol.style.top=Math.round((Math.random()-.5)*10)+'px';
+    symbol.style.animationDelay=(-Math.random()*5.8).toFixed(2)+'s';
+    return symbol;
+  });
+  const middle=Math.ceil(icons.length/2);
   const background=el('div',{className:'goal-motion',ariaHidden:'true'},
-    el('div',{className:'goal-motion-row'},...icons.slice(0,5)),
-    el('div',{className:'goal-motion-row'},...icons.slice(5)));
+    el('div',{className:'goal-motion-row'},...icons.slice(0,middle)),
+    el('div',{className:'goal-motion-row'},...icons.slice(middle)));
   const pause=el('label',{className:'goal-motion-control'},el('input',{type:'checkbox'}),'Jeda animasi');
   const heading=el('div',{className:'goal-picker-heading'},h2('Mau nabung untuk apa?'),pause);
   const grid=el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{

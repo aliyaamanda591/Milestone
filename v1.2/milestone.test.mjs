@@ -577,8 +577,8 @@ test('latar animasi hanya muncul pada pemilih Goal baru dan tidak mengganggu pil
   assert.equal(backdrop(),undefined);
   app.run("go('new')");
   assert.equal(backdrop().ariaHidden,'true');
-  assert.deepEqual(backdrop().children.map(row=>row.children.length),[5,5]);
-  assert.equal(new Set(backdrop().children.flatMap(row=>row.children.map(icon=>icon.textContent))).size,10);
+  assert.deepEqual(backdrop().children.map(row=>row.children.length),[8,8]);
+  assert.equal(new Set(backdrop().children.flatMap(row=>row.children.map(icon=>icon.textContent))).size,16);
   assert.ok(find(app.nodes.view,node=>node.className==='goal-motion-control'));
   const grid=find(app.nodes.view,node=>node.className==='grid');
   const option=find(grid,node=>node.tagName==='button'&&node.children.includes('Mobil'));
