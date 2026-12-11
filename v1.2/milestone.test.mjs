@@ -553,6 +553,34 @@ test('perbandingan konflik menampilkan kedua perubahan tanpa memodifikasi versi 
   assert.equal(b.nodes['sync-comparison'].children.length,0);
 });
 
+test('ubah target langsung dari detail tanpa mengubah saldo atau riwayat',async()=>{
+  const backend=createBackend();
+  const items=[deposit(500)];
+  const original={...goal('dana',items),target:100000};
+  backend.rows.set('a',{data:{goals:[original]},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("go('detail')");
+  const edit=app.button('Ubah goal');
+  assert.equal(edit.parent,app.button('Arsipkan goal').parent);
+  edit.onclick();
+  assert.equal(app.field('ft').value,'100.000');
+  app.field('ft').value='200000';
+  app.button('Batal').onclick();
+  assert.ok(backend.operations.every(operation=>operation.operation==='select'));
+
+  app.button('Ubah goal').onclick();
+  assert.equal(app.field('ft').value,'100.000');
+  app.field('ft').value='250000';
+  app.field('ft').oninput();
+  assert.equal(app.field('ft').value,'250.000');
+  app.button('Simpan perubahan').onclick();
+  await app.run('writing');
+  assert.deepEqual(backend.rows.get('a').data.goals[0].items,items);
+  assert.equal(backend.rows.get('a').data.goals[0].target,250000);
+  assert.ok(find(app.nodes.view,node=>node.textContent==='dari Rp250.000'));
+  assert.ok(find(app.nodes.view,node=>node.textContent==='Rp500'));
+});
+
 test('tombol arsip ada di luar Pilihan goal dan mempertahankan riwayat',async()=>{
   const backend=createBackend();
   const items=[deposit(500)];

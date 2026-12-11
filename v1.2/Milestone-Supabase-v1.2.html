@@ -1028,10 +1028,10 @@ if(g.archivedAt){
 }else{
   const menu=el('details',{className:'goal-menu'},el('summary',{textContent:'⋯ Pilihan goal'}),
     btn('Tarik / pinjam',()=>{editing=null;mode='wd';go('add')},'btn ghost'),
-    btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'),
-    btn('Ubah goal ini',()=>go('edit'),'btn ghost'));
+    btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'));
   if(full(g)||g.closing)menu.append(btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')},'btn ghost'));
   details.push(btn('＋ Catat setoran',()=>startDeposit(g),'btn deposit-primary'),
+    btn('Ubah goal',()=>go('edit'),'btn ghost'),
     btn('Arsipkan goal',()=>archiveGoal(g),'btn ghost'),menu);
 }
 const out=[card(...details)];
@@ -1136,7 +1136,7 @@ function form(g,isNew){const icon=el('select',{},...[...new Set(TPL.map(t=>t[0])
 const name=el('input',{value:g.name,maxLength:50}),t=el('input',{inputMode:'numeric',value:g.target?g.target.toLocaleString('id-ID'):'',placeholder:'Kosongkan jika tanpa batas'}),d=el('input',{type:'date',value:g.date||''}),st=el('input',{value:(g.stops||[]).join(', '),placeholder:'Contoh: Jakarta, Jogja, Bali'}),n=el('textarea',{value:g.note||'',maxLength:500}),msg=p('');
 t.oninput=()=>{t.value=num(t.value)?num(t.value).toLocaleString('id-ID'):''};
 return card(h2(isNew?'Goal baru':'Ubah goal'),...field('Nama goal',name,'fn'),...field('Target (Rp)',t,'ft'),...field('Tanggal target (boleh kosong)',d,'fd'),...(['🏡','🕋','✈️'].includes(g.icon)||(g.stops||[]).length?field('Tujuan perjalanan, pisahkan dengan koma (boleh kosong)',st,'fs'):[]),...field('Alasanku (boleh kosong)',n,'fa'),
-btn('Simpan goal',()=>{if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!name.value.trim()){msg.textContent='Isi nama goal dulu.';return}const v={icon:icon.value,name:name.value.trim(),target:num(t.value),date:d.value,note:n.value.trim(),stops:st.value.split(',').map(x=>x.trim()).filter(Boolean)};if(isNew){const id=uid();S.goals.push({id,items:[],...v});S.active=id}else Object.assign(g,v);view='detail';save();scrollTo(0,0)}),btn('Batal',()=>go(isNew?'home':'detail'),'btn ghost'),msg)}
+btn(isNew?'Simpan goal':'Simpan perubahan',()=>{if(!ready){msg.textContent='Masih memuat, tunggu sebentar.';return}if(!name.value.trim()){msg.textContent='Isi nama goal dulu.';return}const v={icon:icon.value,name:name.value.trim(),target:num(t.value),date:d.value,note:n.value.trim(),stops:st.value.split(',').map(x=>x.trim()).filter(Boolean)};if(isNew){const id=uid();S.goals.push({id,items:[],...v});S.active=id}else Object.assign(g,v);view='detail';save();scrollTo(0,0)}),btn('Batal',()=>go(isNew?'home':'detail'),'btn ghost'),msg)}
 const NAV=[['home','🏠','Goals'],['add','➕','Catat'],['history','📜','Riwayat'],['new','🎯','Goal baru'],['account','👤','Akun']];
 function render(){document.documentElement.dataset.theme=S.theme||'hijau';const gate=!ready||!session||recovery||readFailed;document.documentElement.dataset.layout=gate&&ready&&client&&!readFailed?'auth':!gate&&view==='detail'?'goal':!gate&&view==='new'&&!draft?'goal-picker':'';$('nav').hidden=gate;$('view').replaceChildren(...(gate?welcome():views[view]()));enhance($('view'));$('nav').replaceChildren(...NAV.map(([v,i,t])=>{const b=el('button',{type:'button',onclick:()=>{draft=null;go(v)}},el('span',{textContent:i}),t);b.setAttribute('aria-current',v===view?'page':'false');return b}))}
 void initializeAuth();
