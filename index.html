@@ -99,7 +99,12 @@ html[data-theme=terang] .sync-info{color:#235981}
 .monthly-progress{width:100%;accent-color:var(--acc)}
 html[data-layout=goal-picker] main{max-width:650px}
 .goal-picker-stage{--goal-edge:clamp(18px,6vw,52px);position:relative;isolation:isolate;padding:46px var(--goal-edge) 52px}
-.goal-picker{position:relative;margin:0}
+.goal-picker-stage::before{
+  content:"";position:absolute;inset:28px 0;z-index:-2;pointer-events:none;
+  background:radial-gradient(ellipse at 12% 20%,color-mix(in srgb,var(--acc) 23%,transparent),transparent 62%),
+    radial-gradient(ellipse at 93% 82%,color-mix(in srgb,var(--gold) 24%,transparent),transparent 64%);
+}
+.goal-picker{position:relative;margin:0;background:color-mix(in srgb,var(--card) 55%,transparent);backdrop-filter:blur(3px)}
 .goal-picker-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-bottom:10px}
 .goal-picker-heading h2{margin:0}
 .goal-motion-control{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--mute);font-size:12px}
@@ -117,7 +122,13 @@ html[data-layout=goal-picker] main{max-width:650px}
 .goal-picker .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .goal-picker .grid button{overflow-wrap:anywhere}
 @media(max-width:400px){.goal-picker{padding-inline:11px}.goal-picker .grid{gap:5px}}
-.goal-picker .grid button{background:var(--in)}
+.goal-picker .grid button{
+  color:var(--ink);font-weight:600;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--in) 38%,transparent),color-mix(in srgb,var(--in) 58%,transparent));
+  border-color:color-mix(in srgb,var(--ink) 17%,transparent);
+}
+html[data-theme=terang] .goal-picker .grid button{background:color-mix(in srgb,var(--in) 66%,transparent)}
+.goal-picker .grid button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .goal-picker-stage:has(.goal-motion-control input:checked) .goal-motion-icon{animation-play-state:paused}
 @keyframes goal-icon-drift{0%,100%{transform:translateY(3px)}50%{transform:translateY(-5px)}}
 @media(prefers-reduced-motion:reduce){.goal-motion-control{display:none}}
