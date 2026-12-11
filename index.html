@@ -973,10 +973,10 @@ if(g.archivedAt){
   const menu=el('details',{className:'goal-menu'},el('summary',{textContent:'⋯ Pilihan goal'}),
     btn('Tarik / pinjam',()=>{editing=null;mode='wd';go('add')},'btn ghost'),
     btn(S.pin===g.id?'📌 Lepas sematan':'📌 Jadikan goal utama',()=>{S.pin=S.pin===g.id?'':g.id;save()},'btn ghost'),
-    btn('Ubah goal ini',()=>go('edit'),'btn ghost'),
-    btn('Arsipkan goal',()=>archiveGoal(g),'btn ghost'));
+    btn('Ubah goal ini',()=>go('edit'),'btn ghost'));
   if(full(g)||g.closing)menu.append(btn('Tarik tabungan (goal selesai)',()=>{editing=null;mode='wd';go('add')},'btn ghost'));
-  details.push(btn('＋ Catat setoran',()=>startDeposit(g),'btn deposit-primary'),menu);
+  details.push(btn('＋ Catat setoran',()=>startDeposit(g),'btn deposit-primary'),
+    btn('Arsipkan goal',()=>archiveGoal(g),'btn ghost'),menu);
 }
 const out=[card(...details)];
 if(!g.archivedAt)out.push(savingsPlanCard(g));

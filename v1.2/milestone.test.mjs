@@ -552,3 +552,21 @@ test('perbandingan konflik menampilkan kedua perubahan tanpa memodifikasi versi 
   await b.run('reloadCloud()');
   assert.equal(b.nodes['sync-comparison'].children.length,0);
 });
+
+test('tombol arsip ada di luar Pilihan goal dan mempertahankan riwayat',async()=>{
+  const backend=createBackend();
+  const items=[deposit(500)];
+  backend.rows.set('a',{data:{goals:[goal('dana',items)]},updated_at:null});
+  const app=await setup(backend,{identity:user('a')});
+  app.run("go('detail')");
+  const archive=app.button('Arsipkan goal');
+  assert.equal(archive.parent,app.button('＋ Catat setoran').parent);
+  archive.onclick();
+  await app.run('writing');
+  const archived=backend.rows.get('a').data.goals[0];
+  assert.equal(archived.archivedAt,app.run('today'));
+  assert.deepEqual(archived.items,items);
+  app.button('🎯 dana · '+archived.archivedAt).onclick();
+  assert.ok(find(app.nodes.view,node=>node.textContent==='Riwayat goal'));
+  assert.ok(find(app.nodes.view,node=>node.textContent==='+ Rp500'));
+});
