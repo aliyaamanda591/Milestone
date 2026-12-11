@@ -97,22 +97,24 @@ html[data-theme=terang] .sync-info{color:#235981}
 .month-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
 .month-summary div{min-width:0;padding:8px;border-radius:10px;background:var(--in);overflow-wrap:anywhere}
 .monthly-progress{width:100%;accent-color:var(--acc)}
-.goal-picker{position:relative;isolation:isolate;overflow:hidden}
+.goal-picker-stage{position:relative;isolation:isolate;overflow:hidden;margin:0 -12px;padding:20px 12px 32px}
+.goal-picker{position:relative}
 .goal-picker-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-bottom:10px}
 .goal-picker-heading h2{margin:0}
 .goal-motion-control{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--mute);font-size:12px}
 .goal-motion-control input{width:auto;margin:0;accent-color:var(--acc)}
 .goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none}
-.goal-motion-icon{position:absolute;left:var(--x);top:var(--y);font-size:clamp(29px,8vw,56px);line-height:1;opacity:.24;filter:blur(1px);animation:goal-icon-drift 22s ease-in-out var(--delay) infinite}
-.goal-motion-icon:nth-child(1){--x:4%;--y:14%;--delay:-2s}
-.goal-motion-icon:nth-child(2){--x:76%;--y:11%;--delay:-14s}
-.goal-motion-icon:nth-child(3){--x:87%;--y:36%;--delay:-5s}
-.goal-motion-icon:nth-child(4){--x:8%;--y:67%;--delay:-13s}
-.goal-motion-icon:nth-child(5){--x:53%;--y:85%;--delay:-10s}
-.goal-motion-icon:nth-child(6){--x:76%;--y:72%;--delay:-20s}
-.goal-picker .grid button{background:color-mix(in srgb,var(--in) 91%,transparent)}
-.goal-picker:has(.goal-motion-control input:checked) .goal-motion-icon{animation-play-state:paused}
-@keyframes goal-icon-drift{0%,100%{transform:translate(-11px,10px) rotate(-8deg)}50%{transform:translate(20px,-16px) rotate(8deg)}}
+.goal-motion-icon{position:absolute;left:var(--x);top:var(--y);font-size:clamp(32px,8vw,52px);line-height:1;opacity:.48;filter:blur(.45px);animation:goal-icon-drift 9s ease-in-out var(--delay) infinite}
+.goal-motion-icon:nth-child(1){--x:12%;--y:3%;--delay:-2s}
+.goal-motion-icon:nth-child(2){--x:79%;--y:4%;--delay:-6s}
+.goal-motion-icon:nth-child(3){--x:92%;--y:43%;--delay:-3s}
+.goal-motion-icon:nth-child(4){--x:5%;--y:63%;--delay:-7s}
+.goal-motion-icon:nth-child(5){--x:31%;--y:96%;--delay:-4s}
+.goal-motion-icon:nth-child(6){--x:75%;--y:95%;--delay:-8s}
+.goal-picker .grid button{background:color-mix(in srgb,var(--in) 87%,transparent)}
+.goal-picker-stage:has(.goal-motion-control input:checked) .goal-motion-icon{animation-play-state:paused}
+@keyframes goal-icon-drift{0%,100%{transform:translate(-65%,-56%) rotate(-12deg)}50%{transform:translate(-26%,-33%) rotate(12deg)}}
+@media(min-width:570px){.goal-picker-stage{margin-inline:-26px;padding-inline:26px}}
 @media(prefers-reduced-motion:reduce){.goal-motion-control{display:none}}
 .auth-google{margin:0 0 10px}
 html[data-layout=auth] main{max-width:470px;padding:22px 16px 28px}
@@ -982,7 +984,7 @@ new(){
   const grid=el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{
     type:'button',onclick:()=>{draft={icon,name,target};render();}
   },el('span',{textContent:icon}),name)));
-  return[el('section',{className:'c goal-picker'},background,heading,grid)];
+  return[el('div',{className:'goal-picker-stage'},background,el('section',{className:'c goal-picker'},heading,grid))];
 },
 archive(){
   const goals=S.goals.filter(goal=>goal.archivedAt).sort((a,b)=>b.archivedAt.localeCompare(a.archivedAt));
