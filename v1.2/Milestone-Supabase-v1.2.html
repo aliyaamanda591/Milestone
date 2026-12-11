@@ -109,16 +109,9 @@ html[data-layout=goal-picker] main{max-width:650px}
 .goal-picker-heading h2{margin:0}
 .goal-motion-control{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--mute);font-size:12px}
 .goal-motion-control input{width:auto;margin:0;accent-color:var(--acc)}
-.goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none;display:grid;grid-template-columns:var(--goal-edge) minmax(0,1fr) var(--goal-edge);grid-template-rows:46px 1fr 52px;grid-template-areas:"top top top" "left . right" "bottom bottom bottom"}
-.goal-motion-side{display:grid;align-items:center;justify-items:center}
-.goal-motion-top{grid-area:top}
-.goal-motion-right{grid-area:right}
-.goal-motion-bottom{grid-area:bottom}
-.goal-motion-left{grid-area:left}
-.goal-motion-top,.goal-motion-bottom{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-.goal-motion-left,.goal-motion-right{grid-auto-rows:minmax(0,1fr)}
-.goal-motion-icon{position:relative;display:grid;place-items:center;font-size:clamp(21px,5.5vw,32px);line-height:1;opacity:.78;filter:saturate(.72);animation:goal-icon-drift 5.8s ease-in-out infinite}
-.goal-motion-left .goal-motion-icon,.goal-motion-right .goal-motion-icon{font-size:clamp(15px,4.7vw,30px)}
+.goal-motion{position:absolute;inset:0;z-index:-1;pointer-events:none;user-select:none;overflow:clip}
+.goal-motion-icon{position:absolute;translate:-50% -50%;font-size:clamp(17px,5.4vw,31px);line-height:1;opacity:.74;filter:saturate(.72);animation:goal-icon-drift 5.8s ease-in-out infinite}
+.goal-motion-icon-under{opacity:.38;filter:saturate(.62) blur(.5px)}
 .goal-picker .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .goal-picker .grid button{overflow-wrap:anywhere}
 @media(max-width:400px){.goal-picker{padding-inline:11px}.goal-picker .grid{gap:5px}}
@@ -998,20 +991,19 @@ new(){
     const j=Math.floor(Math.random()*(i+1));
     [symbols[i],symbols[j]]=[symbols[j],symbols[i]];
   }
-  const sides=['top','right','bottom','left'];
-  const perSide=Math.ceil(symbols.length/sides.length);
-  const background=el('div',{className:'goal-motion',ariaHidden:'true'},
-    ...sides.map((side,index)=>{
-      const vertical=side==='left'||side==='right';
-      const icons=symbols.slice(index*perSide,(index+1)*perSide).map(icon=>{
-        const symbol=el('span',{className:'goal-motion-icon',textContent:icon});
-        symbol.style.left=Math.round((Math.random()-.5)*(vertical?4:20))+'px';
-        symbol.style.top=Math.round((Math.random()-.5)*(vertical?28:12))+'px';
-        symbol.style.animationDelay=(-Math.random()*5.8).toFixed(2)+'s';
-        return symbol;
-      });
-      return el('div',{className:'goal-motion-side goal-motion-'+side},...icons);
-    }));
+  const positions=[
+    [17,5],[47,3],[77,6],[91,14],[96,33],[86,56],[93,75],[81,92],
+    [61,96],[35,91],[15,96],[6,80],[14,68],[4,48],[8,23],[25,43]
+  ];
+  const background=el('div',{className:'goal-motion',ariaHidden:'true'},...symbols.map((icon,index)=>{
+    const [x,y]=positions[index];
+    const under=x>=12&&x<=88&&y>=12&&y<=89;
+    const symbol=el('span',{className:'goal-motion-icon'+(under?' goal-motion-icon-under':''),textContent:icon});
+    symbol.style.left=Math.max(3,Math.min(97,x+(Math.random()-.5)*8)).toFixed(1)+'%';
+    symbol.style.top=Math.max(3,Math.min(97,y+(Math.random()-.5)*6)).toFixed(1)+'%';
+    symbol.style.animationDelay=(-Math.random()*5.8).toFixed(2)+'s';
+    return symbol;
+  }));
   const pause=el('label',{className:'goal-motion-control'},el('input',{type:'checkbox'}),'Jeda animasi');
   const heading=el('div',{className:'goal-picker-heading'},h2('Mau nabung untuk apa?'),pause);
   const grid=el('div',{className:'grid'},...TPL.map(([icon,name,target])=>el('button',{

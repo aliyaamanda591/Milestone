@@ -577,9 +577,13 @@ test('latar animasi hanya muncul pada pemilih Goal baru dan tidak mengganggu pil
   assert.equal(backdrop(),undefined);
   app.run("go('new')");
   assert.equal(backdrop().ariaHidden,'true');
-  assert.deepEqual(backdrop().children.map(side=>side.children.length),[4,4,4,4]);
-  assert.deepEqual(backdrop().children.map(side=>side.className),['goal-motion-side goal-motion-top','goal-motion-side goal-motion-right','goal-motion-side goal-motion-bottom','goal-motion-side goal-motion-left']);
-  assert.equal(new Set(backdrop().children.flatMap(row=>row.children.map(icon=>icon.textContent))).size,16);
+  const icons=backdrop().children;
+  assert.equal(icons.length,16);
+  assert.equal(new Set(icons.map(icon=>icon.textContent)).size,16);
+  assert.ok(icons.every(icon=>[icon.style.left,icon.style.top].every(position=>parseFloat(position)>=3&&parseFloat(position)<=97)));
+  assert.ok(icons.some(icon=>icon.className.includes('goal-motion-icon-under')));
+  assert.ok(icons.some(icon=>parseFloat(icon.style.left)<10));
+  assert.ok(icons.some(icon=>parseFloat(icon.style.left)>90));
   assert.ok(find(app.nodes.view,node=>node.className==='goal-motion-control'));
   const grid=find(app.nodes.view,node=>node.className==='grid');
   const option=find(grid,node=>node.tagName==='button'&&node.children.includes('Mobil'));
