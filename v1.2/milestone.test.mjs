@@ -570,3 +570,18 @@ test('tombol arsip ada di luar Pilihan goal dan mempertahankan riwayat',async()=
   assert.ok(find(app.nodes.view,node=>node.textContent==='Riwayat goal'));
   assert.ok(find(app.nodes.view,node=>node.textContent==='+ Rp500'));
 });
+
+test('latar animasi hanya muncul pada pemilih Goal baru dan tidak mengganggu pilihan goal',async()=>{
+  const app=await setup(undefined,{identity:user('a')});
+  const backdrop=()=>find(app.nodes.view,node=>node.className==='goal-motion');
+  assert.equal(backdrop(),undefined);
+  app.run("go('new')");
+  assert.equal(backdrop().ariaHidden,'true');
+  assert.equal(backdrop().children.length,6);
+  assert.ok(find(app.nodes.view,node=>node.className==='goal-motion-control'));
+  const grid=find(app.nodes.view,node=>node.className==='grid');
+  const option=find(grid,node=>node.tagName==='button'&&node.children.includes('Mobil'));
+  option.onclick();
+  assert.equal(app.run('draft.name'),'Mobil');
+  assert.equal(backdrop(),undefined);
+});
